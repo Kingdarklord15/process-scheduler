@@ -21,7 +21,8 @@ See [`docs/architecture.md`](docs/architecture.md) for the full design.
 | 4 | I/O bursts, WAITING state, I/O completion events | ✅ done |
 | 5 | Dispatcher, context-switch cost, simulated register save/restore | ✅ done |
 | 6 | Multilevel Queue (per-queue policies) and MLFQ (allotments, aging, boost) | ✅ done |
-| 7–12 | Multi-core extensions, deadlocks, priority inversion, benchmarks, CLI | in progress |
+| 7 | Per-core queues, CPU affinity, work stealing, load balancing, threaded concurrent mode | ✅ done |
+| 8–12 | Deadlocks, priority inversion, benchmarks, CLI | in progress |
 
 See also [`docs/scheduling-algorithms.md`](docs/scheduling-algorithms.md) and
 [`docs/simulation-model.md`](docs/simulation-model.md).
@@ -49,6 +50,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/phase1_demo                   # walks two processes through their life cycle
 ./build/compare_algorithms 1          # same workload under every policy, switch cost 1
+./build/multicore_demo                # 1 vs 4 cores, shared vs per-core queues, stealing, threads
 ```
 
 Sanitizer and Valgrind builds:

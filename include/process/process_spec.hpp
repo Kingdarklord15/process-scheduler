@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -20,6 +21,8 @@ struct ProcessSpec {
     /// Process class used by multilevel-queue scheduling ("system",
     /// "interactive", "batch", ...). Other policies ignore it.
     std::string category = "default";
+    /// CPU affinity: bit i set = may run on core i. Default: any core.
+    std::uint64_t affinityMask = ~std::uint64_t{0};
 };
 
 /// Throws `InvalidProcessSpec` if the spec is malformed. (Burst-shape rules are

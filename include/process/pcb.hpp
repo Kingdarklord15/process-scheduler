@@ -47,6 +47,10 @@ public:
     [[nodiscard]] MemoryKb memoryRequirement() const noexcept { return memoryKb_; }
     [[nodiscard]] const BurstSequence& bursts() const noexcept { return bursts_; }
     [[nodiscard]] const std::string& category() const noexcept { return category_; }
+    [[nodiscard]] std::uint64_t affinityMask() const noexcept { return affinity_; }
+    [[nodiscard]] bool mayRunOn(CoreId core) const noexcept {
+        return core >= 0 && core < 64 && ((affinity_ >> core) & 1U) != 0;
+    }
 
     // ---- Family -------------------------------------------------------------
     [[nodiscard]] std::optional<Pid> parentPid() const noexcept { return parent_; }
@@ -149,6 +153,7 @@ private:
     MemoryKb memoryKb_;
     BurstSequence bursts_;
     std::string category_;
+    std::uint64_t affinity_;
     std::optional<Pid> parent_;
     std::set<Pid> children_;
 

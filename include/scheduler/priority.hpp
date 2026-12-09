@@ -41,6 +41,10 @@ public:
                                      const ProcessView& candidate) const override;
     [[nodiscard]] std::optional<SimTime> nextTimer(SimTime now) const override;
     std::vector<PriorityUpdate> onTimer(SimTime now) override;
+    bool remove(Pid pid) override {
+        lastAged_.erase(pid);
+        return ready_.erase(pid);
+    }
     [[nodiscard]] bool empty() const override { return ready_.empty(); }
     [[nodiscard]] std::size_t size() const override { return ready_.size(); }
     [[nodiscard]] std::vector<Pid> readyOrder() const override { return ready_.order(); }

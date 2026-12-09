@@ -76,6 +76,7 @@ void MlfqScheduler::enqueue(const ProcessView& p, ReadyReason why, SimTime now) 
             break;
         case ReadyReason::SliceExpired:  // already demoted in onSliceExpired
         case ReadyReason::IoCompletion:  // keeps level and used allotment
+        case ReadyReason::Migrated:      // new instance: starts at level 0 (see docs)
             s.runningSince.reset();
             break;
     }
@@ -167,6 +168,14 @@ std::vector<PriorityUpdate> MlfqScheduler::onTimer(SimTime now) {
         insertReady(pid, s, now);
     }
     return {};
+}
+
+bool MlfqScheduler::remove(Pid pid) {
+    const auto it = state_.find(pid);
+    if (it == state_.end() || !queues_[it->second.level].contains(pid)) return false;
+    removeReady(pid, it->second);
+    state_.erase(it);
+    return true;
 }
 
 bool MlfqScheduler::empty() const {

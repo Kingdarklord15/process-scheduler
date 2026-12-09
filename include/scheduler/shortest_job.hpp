@@ -21,6 +21,7 @@ public:
     [[nodiscard]] std::optional<Pid> peekNext() const override { return ready_.front(); }
     [[nodiscard]] bool shouldPreempt(const ProcessView& running,
                                      const ProcessView& candidate) const override;
+    bool remove(Pid pid) override { return ready_.erase(pid); }
     [[nodiscard]] bool empty() const override { return ready_.empty(); }
     [[nodiscard]] std::size_t size() const override { return ready_.size(); }
     [[nodiscard]] std::vector<Pid> readyOrder() const override { return ready_.order(); }

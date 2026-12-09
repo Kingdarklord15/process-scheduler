@@ -22,6 +22,11 @@ struct ProcessView {
     SimTime remainingCpu = 0;   ///< CPU ticks left over all remaining bursts
     std::size_t burstIndex = 0;
     std::string category;
+    std::uint64_t affinity = ~std::uint64_t{0};  ///< bit i = may run on core i
+
+    [[nodiscard]] bool mayRunOn(CoreId core) const noexcept {
+        return core >= 0 && core < 64 && ((affinity >> core) & 1U) != 0;
+    }
 };
 
 /// Why a process is being placed in the ready set.
@@ -30,6 +35,7 @@ enum class ReadyReason : std::uint8_t {
     IoCompletion,  ///< returned from an I/O burst
     Preempted,     ///< a better process took its core
     SliceExpired,  ///< its time slice ran out
+    Migrated,      ///< moved between per-core queues (stealing / balancing)
 };
 
 /// A priority change a policy asks the engine to mirror into a PCB
@@ -104,6 +110,29 @@ public:
     virtual std::vector<PriorityUpdate> onTimer(SimTime now) {
         (void)now;
         return {};
+    }
+
+    /// Remove a ready process without running it (migration between
+    /// per-core queues). Returns false if it is not in this ready set.
+    virtual bool remove(Pid pid) = 0;
+
+    // ---- Multi-core hooks (defaults describe one global ready queue) ----------
+    /// True if the policy keeps a separate ready queue per core; the engine
+    /// then makes preemption decisions per core using `peekFor`.
+    [[nodiscard]] virtual bool perCoreQueues() const { return false; }
+    /// True if the policy honours `ProcessView::affinity`. The engine refuses
+    /// restricted affinity masks with policies that do not.
+    [[nodiscard]] virtual bool supportsAffinity() const { return false; }
+    /// The process `pickNext(core)` would return.
+    [[nodiscard]] virtual std::optional<Pid> peekFor(CoreId core) const {
+        (void)core;
+        return peekNext();
+    }
+    /// Whether anything is waiting that `core` would run next (used to decide
+    /// between rotating and renewing an expired slice).
+    [[nodiscard]] virtual bool hasWorkFor(CoreId core) const {
+        (void)core;
+        return !empty();
     }
 
     [[nodiscard]] virtual bool empty() const = 0;

@@ -45,6 +45,17 @@ inline std::ostream& operator<<(std::ostream& os, const Slice& s) {
     return os << '{' << s.name << ' ' << s.start << '-' << s.end << '}';
 }
 
+}  // namespace sched::test
+
+namespace sched {
+inline void PrintTo(const GanttSlice& g, std::ostream* os) {
+    *os << '{' << (g.kind == GanttSlice::Kind::Run ? "run" : "cs") << " c" << g.core << " P" << g.pid << ' '
+        << g.start << '-' << g.end << '}';
+}
+}  // namespace sched
+
+namespace sched::test {
+
 /// Deterministic random workload for property tests.
 inline std::vector<ProcessSpec> randomWorkload(std::uint32_t seed, int n, int maxBursts = 5) {
     std::mt19937 rng(seed);

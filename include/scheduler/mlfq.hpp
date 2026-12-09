@@ -46,6 +46,9 @@ public:
     void onExit(Pid pid, SimTime now) override;
     [[nodiscard]] std::optional<SimTime> nextTimer(SimTime now) const override;
     std::vector<PriorityUpdate> onTimer(SimTime now) override;
+    /// Removes the process and forgets its level (it is leaving this
+    /// scheduler instance, e.g. migrating to another core's queue).
+    bool remove(Pid pid) override;
     [[nodiscard]] bool empty() const override;
     [[nodiscard]] std::size_t size() const override;
     [[nodiscard]] std::vector<Pid> readyOrder() const override;

@@ -14,6 +14,8 @@ add_executable(scheduler_tests
   scheduler/test_algorithms.cpp
   scheduler/test_multilevel.cpp
   events/test_engine.cpp
+  cpu/test_multicore.cpp
+  cpu/test_concurrent.cpp
 )
 target_include_directories(scheduler_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(scheduler_tests PRIVATE scheduler_core GTest::gtest_main)

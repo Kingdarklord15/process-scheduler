@@ -35,6 +35,7 @@ ProcessControlBlock::ProcessControlBlock(ValidatedTag, Pid pid, ProcessSpec spec
       memoryKb_(spec.memoryKb),
       bursts_(std::move(spec.bursts)),
       category_(std::move(spec.category)),
+      affinity_(spec.affinityMask),
       parent_(spec.parent),
       stateEnteredAt_(spec.arrivalTime),
       remainingInBurst_(bursts_[0].duration),

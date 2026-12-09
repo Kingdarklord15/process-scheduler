@@ -70,6 +70,7 @@ private:
     void tryAdmit(Pid pid, SimTime t);
     void retryPendingAdmissions(SimTime t);
     void makeReady(Pid pid, ReadyReason reason, SimTime t);
+    void dispatchIdleCores(SimTime t);
     void dispatchAndPreempt(SimTime t);
     void scheduleCoreWakeup(const CpuCore& core, SimTime t, SimTime burstRemaining);
     void log(SimTime t, LogEntry::Kind kind, Pid pid, std::optional<CoreId> core = std::nullopt,

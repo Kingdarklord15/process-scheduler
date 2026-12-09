@@ -41,7 +41,8 @@ ProcessView SimulationEngine::view(Pid pid) const {
                            cpu ? p.bursts()[p.currentBurstIndex()].duration : 0,
                            p.remainingCpuTime(),
                            p.currentBurstIndex(),
-                           p.category()};
+                           p.category(),
+                           p.affinityMask()};
     });
 }
 
@@ -95,6 +96,10 @@ void SimulationEngine::startRunning(CpuCore& core, Pid pid, SimTime t) {
 }
 
 void SimulationEngine::dispatch(CpuCore& core, Pid pid, SimTime t) {
+    if (!pm_.inspect(pid, [&](const ProcessControlBlock& p) { return p.mayRunOn(core.id); })) {
+        throw InvalidOperation(policy_->name() + " dispatched PID " + std::to_string(pid) +
+                               " onto core " + std::to_string(core.id) + " outside its affinity");
+    }
     if (!dispatcher_.isSwitch(core, pid)) {
         startRunning(core, pid, t);
         return;
@@ -174,7 +179,7 @@ void SimulationEngine::preemptCore(CpuCore& core, SimTime t, ReadyReason reason)
 void SimulationEngine::handleSliceExpiry(CpuCore& core, SimTime t) {
     const Pid pid = *core.current;
     policy_->onSliceExpired(view(pid), t);
-    if (!policy_->empty()) {
+    if (policy_->hasWorkFor(core.id)) {
         preemptCore(core, t, ReadyReason::SliceExpired);
         return;
     }
@@ -214,14 +219,33 @@ void SimulationEngine::retryPendingAdmissions(SimTime t) {
     }
 }
 
+void SimulationEngine::dispatchIdleCores(SimTime t) {
+    for (CpuCore& c : cores_) {
+        if (c.mode != Mode::Idle || policy_->empty()) continue;
+        if (const auto next = policy_->pickNext(c.id, t)) dispatch(c, *next, t);
+    }
+}
+
 void SimulationEngine::dispatchAndPreempt(SimTime t) {
-    for (;;) {
-        for (CpuCore& c : cores_) {
-            if (c.mode != Mode::Idle) continue;
-            const auto next = policy_->pickNext(c.id, t);
-            if (!next) break;
-            dispatch(c, *next, t);
+    if (policy_->perCoreQueues()) {
+        // Each core competes only with its own queue.
+        dispatchIdleCores(t);
+        if (!policy_->isPreemptive()) return;
+        for (bool changed = true; changed;) {
+            changed = false;
+            for (CpuCore& c : cores_) {
+                if (c.mode != Mode::Running) continue;
+                const auto cand = policy_->peekFor(c.id);
+                if (!cand || !policy_->shouldPreempt(view(*c.current), view(*cand))) continue;
+                preemptCore(c, t, ReadyReason::Preempted);
+                if (const auto next = policy_->pickNext(c.id, t)) dispatch(c, *next, t);
+                changed = true;
+            }
         }
+        return;
+    }
+    for (;;) {
+        dispatchIdleCores(t);
         if (policy_->empty() || !policy_->isPreemptive()) return;
 
         const ProcessView cand = view(*policy_->peekNext());
@@ -248,8 +272,20 @@ SimulationResult SimulationEngine::run() {
     if (ran_) throw InvalidOperation("run() may only be called once");
     ran_ = true;
 
+    const std::uint64_t allCores =
+        config_.cores >= 64 ? ~std::uint64_t{0} : ((std::uint64_t{1} << config_.cores) - 1);
     std::vector<std::pair<SimTime, Pid>> arrivals;
-    for (const auto& p : pm_.snapshotAll()) arrivals.emplace_back(p.arrivalTime(), p.pid());
+    for (const auto& p : pm_.snapshotAll()) {
+        arrivals.emplace_back(p.arrivalTime(), p.pid());
+        if ((p.affinityMask() & allCores) == 0) {
+            throw InvalidOperation("process '" + p.name() + "' has no allowed core among " +
+                                   std::to_string(config_.cores));
+        }
+        if ((p.affinityMask() & allCores) != allCores && !policy_->supportsAffinity()) {
+            throw InvalidOperation(policy_->name() + " has one global queue and cannot honour the "
+                                   "CPU affinity of '" + p.name() + "'; use PerCoreScheduler");
+        }
+    }
     std::sort(arrivals.begin(), arrivals.end());
     for (const auto& [at, pid] : arrivals) events_.push(at, EventKind::Arrival, pid);
 

@@ -18,6 +18,9 @@ void validate(const ProcessSpec& spec) {
     if (spec.category.empty()) {
         throw InvalidProcessSpec("process '" + spec.name + "': category must not be empty");
     }
+    if (spec.affinityMask == 0) {
+        throw InvalidProcessSpec("process '" + spec.name + "': affinity mask allows no core");
+    }
     if (spec.parent && *spec.parent <= 0) {
         throw InvalidProcessSpec("process '" + spec.name + "': parent PID must be positive");
     }

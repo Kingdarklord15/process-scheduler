@@ -103,6 +103,13 @@ std::vector<PriorityUpdate> MultilevelQueueScheduler::onTimer(SimTime now) {
     return all;
 }
 
+bool MultilevelQueueScheduler::remove(Pid pid) {
+    for (auto& q : queues_) {
+        if (q.policy->remove(pid)) return true;
+    }
+    return false;
+}
+
 bool MultilevelQueueScheduler::empty() const {
     return std::all_of(queues_.begin(), queues_.end(), [](const Queue& q) { return q.policy->empty(); });
 }

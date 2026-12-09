@@ -20,6 +20,7 @@ public:
     std::optional<Pid> pickNext(CoreId core, SimTime now) override;
     [[nodiscard]] std::optional<Pid> peekNext() const override { return queue_.front(); }
     [[nodiscard]] std::optional<SimTime> timeSlice(const ProcessView& p) const override;
+    bool remove(Pid pid) override { return queue_.erase(pid); }
     [[nodiscard]] bool empty() const override { return queue_.empty(); }
     [[nodiscard]] std::size_t size() const override { return queue_.size(); }
     [[nodiscard]] std::vector<Pid> readyOrder() const override { return queue_.order(); }

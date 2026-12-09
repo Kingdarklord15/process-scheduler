@@ -61,7 +61,9 @@ add_library(scheduler_core
   src/scheduler/priority.cpp
   src/scheduler/multilevel_queue.cpp
   src/scheduler/mlfq.cpp
+  src/scheduler/per_core.cpp
   src/cpu/dispatcher.cpp
+  src/cpu/concurrent_executor.cpp
   src/events/simulation_engine.cpp
   src/metrics/metrics.cpp
   src/metrics/report.cpp
@@ -75,6 +77,8 @@ if(SCHED_BUILD_EXAMPLES)
   target_link_libraries(phase1_demo PRIVATE scheduler_core)
   add_executable(compare_algorithms examples/compare_algorithms.cpp)
   target_link_libraries(compare_algorithms PRIVATE scheduler_core)
+  add_executable(multicore_demo examples/multicore_demo.cpp)
+  target_link_libraries(multicore_demo PRIVATE scheduler_core)
 endif()
 
 # ---- Tests ------------------------------------------------------------------
