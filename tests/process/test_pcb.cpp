@@ -9,7 +9,7 @@ using S = ProcessState;
 namespace {
 
 ProcessSpec spec(std::string name, SimTime arrival, BurstSequence bursts, Priority prio = 0) {
-    return ProcessSpec{std::move(name), arrival, prio, std::move(bursts), 0, std::nullopt};
+    return ProcessSpec{std::move(name), arrival, prio, std::move(bursts), 0, std::nullopt, "default"};
 }
 
 }  // namespace

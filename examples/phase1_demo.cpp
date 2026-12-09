@@ -42,8 +42,8 @@ void printTable(const ProcessManager& pm, SimTime now, const std::string& event)
 int main() {
     try {
         ProcessManager pm;
-        const Pid p1 = pm.create({"P1", 0, 1, BurstSequence::alternating({5, 4, 3}), 64, std::nullopt});
-        const Pid p2 = pm.create({"P2", 1, 2, BurstSequence::alternating({7, 2, 4}), 128, p1});
+        const Pid p1 = pm.create({"P1", 0, 1, BurstSequence::alternating({5, 4, 3}), 64, std::nullopt, "default"});
+        const Pid p2 = pm.create({"P2", 1, 2, BurstSequence::alternating({7, 2, 4}), 128, p1, "default"});
         printTable(pm, 0, "P1 created, P2 created as child of P1 (both NEW)");
 
         pm.admit(p1, 0);

@@ -15,6 +15,9 @@ void validate(const ProcessSpec& spec) {
     if (spec.memoryKb < 0) {
         throw InvalidProcessSpec("process '" + spec.name + "': memory requirement must be >= 0");
     }
+    if (spec.category.empty()) {
+        throw InvalidProcessSpec("process '" + spec.name + "': category must not be empty");
+    }
     if (spec.parent && *spec.parent <= 0) {
         throw InvalidProcessSpec("process '" + spec.name + "': parent PID must be positive");
     }

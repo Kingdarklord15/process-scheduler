@@ -46,6 +46,7 @@ public:
     [[nodiscard]] Priority basePriority() const noexcept { return basePriority_; }
     [[nodiscard]] MemoryKb memoryRequirement() const noexcept { return memoryKb_; }
     [[nodiscard]] const BurstSequence& bursts() const noexcept { return bursts_; }
+    [[nodiscard]] const std::string& category() const noexcept { return category_; }
 
     // ---- Family -------------------------------------------------------------
     [[nodiscard]] std::optional<Pid> parentPid() const noexcept { return parent_; }
@@ -147,6 +148,7 @@ private:
     Priority basePriority_;
     MemoryKb memoryKb_;
     BurstSequence bursts_;
+    std::string category_;
     std::optional<Pid> parent_;
     std::set<Pid> children_;
 

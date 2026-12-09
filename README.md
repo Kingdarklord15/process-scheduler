@@ -15,9 +15,15 @@ See [`docs/architecture.md`](docs/architecture.md) for the full design.
 
 | Phase | Content | Status |
 |---|---|---|
-| 1 | Architecture, PCB, process state machine, ProcessManager | ✅ done, 45 tests |
-| 2 | Scheduler interface; FCFS, SJF, SRTF, RR, Priority | next |
-| 3–12 | Event engine, I/O, context switching, MLFQ, multi-core, deadlocks, metrics, CLI | planned |
+| 1 | Architecture, PCB, process state machine, ProcessManager | ✅ done |
+| 2 | Scheduler interface; FCFS, SJF, SRTF, RR, Priority (+aging, starvation detection) | ✅ done |
+| 3 | Discrete-event simulation engine with fixed same-instant ordering | ✅ done |
+| 4 | I/O bursts, WAITING state, I/O completion events | ✅ done |
+| 5 | Dispatcher, context-switch cost, simulated register save/restore | ✅ done |
+| 6–12 | MLQ/MLFQ, multi-core extensions, deadlocks, metrics, CLI | in progress |
+
+See also [`docs/scheduling-algorithms.md`](docs/scheduling-algorithms.md) and
+[`docs/simulation-model.md`](docs/simulation-model.md).
 
 ### What Phase 1 provides
 
@@ -41,13 +47,14 @@ cmake -S . -B build -G Ninja          # or omit -G Ninja to use make
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/phase1_demo                   # walks two processes through their life cycle
+./build/compare_algorithms 1          # same workload under every policy, switch cost 1
 ```
 
 Sanitizer and Valgrind builds:
 
 ```bash
 cmake -S . -B build-asan -DSCHED_ENABLE_ASAN=ON -DSCHED_ENABLE_UBSAN=ON && cmake --build build-asan
-./build-asan/tests/process_tests
+./build-asan/tests/process_tests && ./build-asan/tests/scheduler_tests
 
 cmake -S . -B build-tsan -DSCHED_ENABLE_TSAN=ON && cmake --build build-tsan
 ./build-tsan/tests/process_tests
@@ -55,7 +62,7 @@ cmake -S . -B build-tsan -DSCHED_ENABLE_TSAN=ON && cmake --build build-tsan
 valgrind --leak-check=full --error-exitcode=1 ./build/tests/process_tests
 ```
 
-All four configurations (normal, ASan+UBSan, TSan, Valgrind) pass cleanly for Phase 1.
+All test suites pass under the normal, ASan+UBSan and TSan builds.
 
 ## Layout
 

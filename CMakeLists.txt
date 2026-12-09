@@ -55,6 +55,14 @@ add_library(scheduler_core
   src/process/process_spec.cpp
   src/process/pcb.cpp
   src/process/process_manager.cpp
+  src/scheduler/fcfs.cpp
+  src/scheduler/shortest_job.cpp
+  src/scheduler/round_robin.cpp
+  src/scheduler/priority.cpp
+  src/cpu/dispatcher.cpp
+  src/events/simulation_engine.cpp
+  src/metrics/metrics.cpp
+  src/metrics/report.cpp
 )
 target_include_directories(scheduler_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(scheduler_core PUBLIC sched_options Threads::Threads)
@@ -63,6 +71,8 @@ target_link_libraries(scheduler_core PUBLIC sched_options Threads::Threads)
 if(SCHED_BUILD_EXAMPLES)
   add_executable(phase1_demo examples/phase1_demo.cpp)
   target_link_libraries(phase1_demo PRIVATE scheduler_core)
+  add_executable(compare_algorithms examples/compare_algorithms.cpp)
+  target_link_libraries(compare_algorithms PRIVATE scheduler_core)
 endif()
 
 # ---- Tests ------------------------------------------------------------------

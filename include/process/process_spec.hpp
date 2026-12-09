@@ -17,6 +17,9 @@ struct ProcessSpec {
     BurstSequence bursts;
     MemoryKb memoryKb = 0;
     std::optional<Pid> parent;
+    /// Process class used by multilevel-queue scheduling ("system",
+    /// "interactive", "batch", ...). Other policies ignore it.
+    std::string category = "default";
 };
 
 /// Throws `InvalidProcessSpec` if the spec is malformed. (Burst-shape rules are

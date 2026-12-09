@@ -10,7 +10,7 @@ namespace {
 
 ProcessSpec spec(std::string name, SimTime arrival = 0, std::optional<Pid> parent = std::nullopt,
                  SimTime burst = 5) {
-    return ProcessSpec{std::move(name), arrival, 0, BurstSequence::cpuOnly(burst), 0, parent};
+    return ProcessSpec{std::move(name), arrival, 0, BurstSequence::cpuOnly(burst), 0, parent, "default"};
 }
 
 }  // namespace

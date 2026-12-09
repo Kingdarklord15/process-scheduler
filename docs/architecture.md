@@ -217,6 +217,11 @@ Stale events (e.g. a quantum expiry for a process that already blocked) are
 invalidated by a per-core *generation* counter carried in the event, rather
 than by searching the heap.
 
+> Implemented with one simplification: instead of per-core generation
+> counters, a single `CoreWakeup` event re-inspects the core's state, so
+> stale wake-ups are harmless. See `docs/simulation-model.md` for the exact
+> per-instant phases as built.
+
 ### 6.2 Same-time ordering
 
 Events at equal time are ordered by `(time, kind rank, seq)`, then **one
@@ -283,11 +288,10 @@ Both modes reuse the same policies and PCBs; only the driver differs.
 ## 10. Metrics definitions (Phase 10)
 
 - Turnaround = completion − arrival
-- Waiting (spec definition) = turnaround − total CPU − total I/O. This
-  includes ready-queue time **and** context-switch time spent dispatching the
-  process. The PCB's measured `readyQueueTime()` is reported alongside so the
-  two components can be separated, and tests assert
-  `waiting == readyQueueTime + switchTimeCharged`.
+- Waiting (spec definition) = turnaround − total CPU − total I/O. A process
+  stays READY while it is being switched in, so this equals the measured
+  `readyQueueTime()` exactly (asserted by property tests); the switch part is
+  reported separately per process as `switchOverhead`.
 - Response = first time on CPU − arrival. "On CPU" means after the
   dispatching context switch completes.
 - CPU utilization = busy ticks / (cores × makespan) × 100. Switching ticks
@@ -309,10 +313,10 @@ Both modes reuse the same policies and PCBs; only the driver differs.
 | Phase | Content | Status |
 |---|---|---|
 | 1 | Architecture, PCB, process states, ProcessManager | **Done** |
-| 2 | IScheduler, FCFS, SJF, SRTF, RR, Priority (driven by a minimal stepper) | planned |
-| 3 | Discrete-event engine, event ordering | planned |
-| 4 | I/O bursts and WAITING | planned |
-| 5 | Dispatcher, context-switch cost, simulated registers | planned |
+| 2 | IScheduler, FCFS, SJF, SRTF, RR, Priority (+aging, starvation flag) | **Done** |
+| 3 | Discrete-event engine, event ordering | **Done** |
+| 4 | I/O bursts and WAITING | **Done** |
+| 5 | Dispatcher, context-switch cost, simulated registers | **Done** |
 | 6 | Multilevel Queue, MLFQ, aging | planned |
 | 7 | Multi-core, affinity, migration, load balancing, work stealing | planned |
 | 8 | Memory, resources, RAG, Banker's, detection and recovery | planned |

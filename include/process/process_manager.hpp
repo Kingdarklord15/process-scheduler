@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <shared_mutex>
+#include <utility>
 #include <vector>
 
 #include "common/types.hpp"
@@ -69,6 +70,15 @@ public:
     /// ProcessManager (that would self-deadlock). State changes made inside
     /// `fn` are reflected in the active-process count.
     void modify(Pid pid, const std::function<void(ProcessControlBlock&)>& fn);
+
+    /// Run a read-only `fn(const ProcessControlBlock&)` under the shared lock
+    /// and return its result. Avoids copying the whole PCB for small reads.
+    /// `fn` must not call back into this ProcessManager.
+    template <typename F>
+    auto inspect(Pid pid, F&& fn) const -> decltype(fn(std::declval<const ProcessControlBlock&>())) {
+        std::shared_lock lock(mutex_);
+        return std::forward<F>(fn)(at(pid));
+    }
 
     // ---- Queries (shared lock, return copies) -------------------------------
     [[nodiscard]] ProcessControlBlock snapshot(Pid pid) const;

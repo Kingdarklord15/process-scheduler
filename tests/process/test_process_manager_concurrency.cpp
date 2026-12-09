@@ -19,7 +19,7 @@ using S = ProcessState;
 namespace {
 
 ProcessSpec spec(std::string name) {
-    return ProcessSpec{std::move(name), 0, 0, BurstSequence::cpuOnly(4), 0, std::nullopt};
+    return ProcessSpec{std::move(name), 0, 0, BurstSequence::cpuOnly(4), 0, std::nullopt, "default"};
 }
 
 constexpr int kThreads = 8;

@@ -1,0 +1,53 @@
+# Scheduling algorithms
+
+Every policy implements `IScheduler` (`include/scheduler/scheduler.hpp`) and
+runs on the same engine, so results are directly comparable. Ready sets use
+`ReadySet<Key>`: a `std::set` ordered by `(key, insertion sequence)` plus a
+PID index, giving O(log n) insert / pop / erase / re-key and FIFO order among
+equal keys.
+
+| Policy | Class | Key | Preemptive | Slice | Tie-break |
+|---|---|---|---|---|---|
+| FCFS | `FcfsScheduler` | none (FIFO) | no | none | entry order into the ready queue; simultaneous arrivals by PID |
+| SJF | `ShortestJobScheduler(false)` | length of the next CPU burst | no | none | FCFS |
+| SRTF | `ShortestJobScheduler(true)` | remaining time of the current CPU burst | strictly shorter candidate | none | FCFS |
+| Round Robin | `RoundRobinScheduler(q)` | none (circular FIFO) | at quantum expiry | `q` | arrival before re-queued process at the same instant |
+| Priority | `PriorityScheduler{...}` | effective priority (direction configurable) | optional, strictly higher | none | FCFS |
+
+## Notes per policy
+
+**FCFS.** Non-preemptive. Processes returning from I/O join the back of the
+queue at the moment their I/O finishes. Shows the convoy effect (test
+`Fcfs.ConvoyEffect`).
+
+**SJF / SRTF.** Ranked by the *current CPU burst*, not the total job, because
+that is what the scheduler can know about a process with I/O. Burst lengths
+are given by the workload (an oracle); the classic exponential-average
+predictor is not modelled. SRTF preempts only on a strictly shorter burst,
+so equal remaining times never cause a switch.
+
+**Round Robin.** When a quantum expires and nothing else is ready, the slice
+is renewed: no switch and no preemption is counted. A process that arrives
+at the same instant a quantum expires is queued ahead of the expired process.
+
+**Priority.** `PriorityDirection::LowerIsHigher` (default, 0 = most important)
+or `HigherIsHigher`. Optional aging: every `agingInterval` ticks, each process
+that has waited a full interval improves by `agingStep`, never beyond
+`agingLimit`. The engine copies aged values into the PCB's effective priority
+(logged as `PRIORITY` events). The boost is kept while the process runs and
+dropped when it leaves the CPU. Dropping it at dispatch can livelock:
+an aged waiter and the newly loaded process keep preempting each other while
+every switch costs time. A random property test caught this bug.
+
+## Starvation
+
+The engine measures, for every process, the longest single stay in READY
+(`maxReadyWait`). With `EngineConfig::starvationThreshold > 0`, processes
+over the threshold are flagged `starved` and counted in the summary (test
+`Priority.StarvationIsFlagged`).
+
+## Algorithms planned for later phases
+
+Multilevel Queue and MLFQ (Phase 6) plug into the same interface: MLQ
+composes one child `IScheduler` per queue, and MLFQ uses `nextTimer` /
+`onTimer` for aging and periodic priority boosts.
