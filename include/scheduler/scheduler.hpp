@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "common/types.hpp"
@@ -21,7 +22,8 @@ struct ProcessView {
     SimTime burstLength = 0;    ///< full length of the current CPU burst
     SimTime remainingCpu = 0;   ///< CPU ticks left over all remaining bursts
     std::size_t burstIndex = 0;
-    std::string category;
+    /// Points into the PCB, which outlives every view (PCBs are never erased).
+    std::string_view category;
     std::uint64_t affinity = ~std::uint64_t{0};  ///< bit i = may run on core i
 
     [[nodiscard]] bool mayRunOn(CoreId core) const noexcept {

@@ -72,12 +72,13 @@ add_library(scheduler_core
   src/memory/memory_manager.cpp
   src/workload/workload_generator.cpp
   src/metrics/report.cpp
+  src/metrics/html_report.cpp
 )
 target_include_directories(scheduler_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(scheduler_core PUBLIC sched_options Threads::Threads)
 
 # ---- Command-line tool ------------------------------------------------------
-add_library(scheduler_cli STATIC src/cli/session.cpp src/cli/commands.cpp)
+add_library(scheduler_cli STATIC src/cli/session.cpp src/cli/commands.cpp src/cli/style.cpp src/cli/pretty.cpp)
 target_include_directories(scheduler_cli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
 target_link_libraries(scheduler_cli PUBLIC scheduler_core)
 add_executable(scheduler src/cli/main.cpp)

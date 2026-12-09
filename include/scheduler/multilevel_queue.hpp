@@ -2,7 +2,8 @@
 
 #include <memory>
 #include <string>
-#include <unordered_map>
+#include <map>
+#include <string_view>
 #include <vector>
 
 #include "scheduler/scheduler.hpp"
@@ -48,13 +49,13 @@ public:
     [[nodiscard]] std::vector<Pid> readyOrder() const override;
 
     /// Index of the queue a category maps to.
-    [[nodiscard]] std::size_t queueFor(const std::string& category) const;
+    [[nodiscard]] std::size_t queueFor(std::string_view category) const;
     [[nodiscard]] std::size_t queueCount() const noexcept { return queues_.size(); }
 
 private:
     std::vector<Queue> queues_;
     Config config_;
-    std::unordered_map<std::string, std::size_t> routing_;
+    std::map<std::string, std::size_t, std::less<>> routing_;  // transparent: find(string_view)
     std::size_t defaultQueue_;
 };
 

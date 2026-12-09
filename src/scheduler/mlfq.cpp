@@ -145,19 +145,15 @@ std::optional<SimTime> MlfqScheduler::nextTimer(SimTime now) const {
 std::vector<PriorityUpdate> MlfqScheduler::onTimer(SimTime now) {
     if (config_.boostInterval > 0 && now % config_.boostInterval == 0 && !state_.empty()) {
         // Move every ready process to level 0, keeping their relative order
-        // (higher levels first, FIFO within a level).
-        std::vector<Pid> order;
-        for (const auto& q : queues_) {
-            const auto o = q.order();
-            order.insert(order.end(), o.begin(), o.end());
-        }
-        for (Pid pid : order) removeReady(pid, state_.at(pid));
+        // (higher levels first, FIFO within a level): splice whole queues.
+        for (std::size_t l = 1; l < queues_.size(); ++l) queues_[0].absorb(queues_[l], 0);
+        agingDeadlines_.clear();  // nobody is below level 0 any more
         for (auto& [pid, s] : state_) {
             s.level = 0;
             s.used = 0;
             if (s.runningSince) s.runningSince = now;  // running processes get a fresh allotment
+            if (queues_[0].contains(pid)) s.readySince = now;
         }
-        for (Pid pid : order) insertReady(pid, state_.at(pid), now);
         ++boosts_;
     }
     while (!agingDeadlines_.empty() && agingDeadlines_.begin()->first <= now) {

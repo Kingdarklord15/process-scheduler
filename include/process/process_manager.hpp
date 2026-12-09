@@ -5,7 +5,8 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
-#include <map>
+#include <deque>
+#include <mutex>
 #include <optional>
 #include <shared_mutex>
 #include <utility>
@@ -38,6 +39,9 @@ public:
         /// Degree of multiprogramming: maximum number of processes that may be
         /// READY, RUNNING or WAITING at once. `admit()` refuses beyond this.
         std::size_t maxActiveProcesses = std::numeric_limits<std::size_t>::max();
+        /// Lock on every call (default). The single-threaded simulation engine
+        /// turns this off: uncontended locking was ~25% of its run time.
+        bool threadSafe = true;
     };
 
     ProcessManager() : ProcessManager(Config{}) {}
@@ -69,14 +73,28 @@ public:
     /// changes, resource bookkeeping). `fn` must not call back into this
     /// ProcessManager (that would self-deadlock). State changes made inside
     /// `fn` are reflected in the active-process count.
-    void modify(Pid pid, const std::function<void(ProcessControlBlock&)>& fn);
+    template <typename F>
+    void modify(Pid pid, F&& fn) {
+        auto lock = writeLock();
+        ProcessControlBlock& pcb = at(pid);
+        const ProcessState before = pcb.state();
+        try {
+            std::forward<F>(fn)(pcb);
+        } catch (...) {
+            // PCB operations are strongly exception-safe, but fn may have made
+            // several calls before throwing; keep the active count consistent.
+            onStateChange(before, pcb.state());
+            throw;
+        }
+        onStateChange(before, pcb.state());
+    }
 
     /// Run a read-only `fn(const ProcessControlBlock&)` under the shared lock
     /// and return its result. Avoids copying the whole PCB for small reads.
     /// `fn` must not call back into this ProcessManager.
     template <typename F>
     auto inspect(Pid pid, F&& fn) const -> decltype(fn(std::declval<const ProcessControlBlock&>())) {
-        std::shared_lock lock(mutex_);
+        auto lock = readLock();
         return std::forward<F>(fn)(at(pid));
     }
 
@@ -94,6 +112,12 @@ public:
     [[nodiscard]] std::uint64_t terminatedCount() const noexcept { return terminated_.load(std::memory_order_relaxed); }
 
 private:
+    [[nodiscard]] std::shared_lock<std::shared_mutex> readLock() const {
+        return config_.threadSafe ? std::shared_lock(mutex_) : std::shared_lock(mutex_, std::defer_lock);
+    }
+    [[nodiscard]] std::unique_lock<std::shared_mutex> writeLock() const {
+        return config_.threadSafe ? std::unique_lock(mutex_) : std::unique_lock(mutex_, std::defer_lock);
+    }
     ProcessControlBlock& at(Pid pid);              // caller holds the lock
     const ProcessControlBlock& at(Pid pid) const;  // caller holds the lock
     void onStateChange(ProcessState from, ProcessState to) noexcept;  // caller holds unique lock
@@ -101,7 +125,10 @@ private:
 
     const Config config_;
     mutable std::shared_mutex mutex_;
-    std::map<Pid, ProcessControlBlock> table_;  // ordered: deterministic iteration
+    /// PIDs are dense (1, 2, 3, ...) and never reused or erased, so the PCB of
+    /// PID p lives at index p-1: O(1) lookup, iteration in PID order, and
+    /// std::deque keeps references stable as the table grows.
+    std::deque<ProcessControlBlock> table_;
     Pid nextPid_ = 1;                            // guarded by mutex_
     std::size_t active_ = 0;                     // guarded by mutex_
 

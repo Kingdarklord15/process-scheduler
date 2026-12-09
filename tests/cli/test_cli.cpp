@@ -22,6 +22,9 @@ protected:
                                             ::testing::UnitTest::GetInstance()->current_test_info()->name());
         fs::create_directories(dir_);
         session_ = dir_ / "session.txt";
+        Style plain;
+        plain.color = false;
+        setStyle(plain);
     }
     void TearDown() override { fs::remove_all(dir_); }
 
@@ -49,10 +52,12 @@ TEST_F(Cli, SpecExampleWorkflow) {
     run({"algorithm", "--type", "rr", "--quantum", "4"});
     run({"cores", "--count", "2"});
     const std::string out = run({"run"});
-    EXPECT_NE(out.find("== Gantt chart =="), std::string::npos);
-    EXPECT_NE(out.find("== Event history =="), std::string::npos);
-    EXPECT_NE(out.find("Algorithm            : RR(q=4)"), std::string::npos);
-    EXPECT_NE(out.find("Processes / makespan : 2 /"), std::string::npos);
+    EXPECT_NE(out.find("Gantt chart"), std::string::npos);
+    EXPECT_NE(out.find("Event history"), std::string::npos);
+    EXPECT_NE(out.find("RR(q=4)"), std::string::npos);
+    EXPECT_NE(out.find("2 of 2 finished"), std::string::npos);
+    EXPECT_NE(out.find("CPU utilization"), std::string::npos);
+    EXPECT_EQ(out.find("\x1b["), std::string::npos);  // no escape codes when color is off
     const std::string metrics = run({"metrics"});
     EXPECT_NE(metrics.find("Avg waiting time"), std::string::npos);
 }
@@ -89,7 +94,7 @@ TEST_F(Cli, SessionRoundTripsEverySetting) {
     EXPECT_EQ(p.resources[0], (sched::ResourceAction{sched::ResourceAction::Kind::Acquire, 1, 0, 2}));
     EXPECT_EQ(p.resources[1], (sched::ResourceAction{sched::ResourceAction::Kind::Release, 4, 0, 2}));
     // And it runs.
-    EXPECT_NE(run({"metrics"}).find("Processes / makespan : 1 /"), std::string::npos);
+    EXPECT_NE(run({"metrics"}).find("1 of 1 finished"), std::string::npos);
 }
 
 TEST_F(Cli, CompareRunsEveryStandardPolicy) {
@@ -113,6 +118,13 @@ TEST_F(Cli, ExportWritesCsvAndJson) {
     std::string header;
     std::getline(gantt, header);
     EXPECT_EQ(header, "algorithm,core,kind,pid,name,start,end");
+    run({"export", "--format", "html", "--out", prefix});
+    std::ifstream html(prefix + ".html");
+    const std::string page((std::istreambuf_iterator<char>(html)), {});
+    EXPECT_EQ(page.rfind("<!DOCTYPE html>", 0), 0u);
+    EXPECT_NE(page.find("const DATA = {"), std::string::npos);
+    EXPECT_NE(page.find("\"comparison\":[{"), std::string::npos);  // other policies included
+    EXPECT_EQ(page.find("http://") == std::string::npos || page.find("http://www.w3.org/2000/svg") != std::string::npos, true);
     std::ifstream json(prefix + ".json");
     const std::string body((std::istreambuf_iterator<char>(json)), {});
     EXPECT_NE(body.find("\"makespan\":3"), std::string::npos);
@@ -154,4 +166,27 @@ TEST_F(Cli, ResetClearsTheSession) {
     run({"create", "--name", "A", "--burst", "3"});
     run({"reset"});
     EXPECT_TRUE(Session::load(session_).processes.empty());
+}
+
+TEST_F(Cli, ColorModeEmitsEscapesAndAlignsTables) {
+    Style colored;
+    colored.color = true;
+    setStyle(colored);
+    run({"create", "--name", "A", "--burst", "3"});
+    const std::string out = run({"run"});
+    EXPECT_NE(out.find("\x1b[48;5;"), std::string::npos);  // colored Gantt blocks
+    // Every table row has the same visible width despite the color codes.
+    std::istringstream lines(out);
+    std::string line;
+    std::size_t rowWidth = 0;
+    while (std::getline(lines, line)) {
+        if (line.find("PID") == std::string::npos || line.find("Arrive") == std::string::npos) continue;
+        rowWidth = displayWidth(line);
+        std::getline(lines, line);  // separator
+        EXPECT_EQ(displayWidth(line), rowWidth);
+        std::getline(lines, line);  // first data row
+        EXPECT_EQ(displayWidth(line), rowWidth);
+        break;
+    }
+    EXPECT_GT(rowWidth, 0u);
 }

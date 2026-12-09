@@ -5,6 +5,7 @@
 #include <string>
 
 #include "args.hpp"
+#include "style.hpp"
 
 namespace sched::cli {
 
@@ -12,5 +13,8 @@ namespace sched::cli {
 int runCommand(const std::string& command, Args& args, const std::filesystem::path& sessionFile, std::ostream& out);
 
 void printHelp(std::ostream& out);
+
+/// Output style for all commands (default: detected from the terminal).
+void setStyle(const Style& s);
 
 }  // namespace sched::cli

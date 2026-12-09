@@ -12,7 +12,14 @@ mode.
 > hardware context switches, and the scheduling it models is independent of how
 > the host OS schedules the simulator's own threads.
 
-![Gantt chart exported by the CLI](docs/images/example-gantt.png)
+![Colored Gantt chart in the terminal](docs/images/cli-gantt.png)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/cli-compare.png" alt="scheduler compare"><br><sub><code>scheduler compare</code>: every algorithm on the same workload, best value per column in green</sub></td>
+<td width="50%"><img src="docs/images/html-report.png" alt="HTML report"><br><sub><code>scheduler export --format html</code>: interactive report for the browser (<a href="docs/example-report.html">example</a>)</sub></td>
+</tr>
+</table>
 
 ## Highlights
 
@@ -28,7 +35,7 @@ mode.
 | Deadlocks | Matrix detection, wait-for graph with cycle reporting, the four Coffman conditions per deadlock, recovery by termination or preemption, Banker's avoidance |
 | Starvation / inversion | Starvation detection, aging, priority-inversion demo, priority inheritance (including chains) |
 | Metrics | Waiting, turnaround, response, utilization, switch overhead, throughput, preemptions, migrations, max wait, Jain fairness |
-| Tooling | `scheduler` CLI, CSV/JSON export, matplotlib Gantt and benchmark plots, benchmark suite from 10 to 10,000 processes |
+| Tooling | Colorful `scheduler` CLI (box tables, block Gantt charts, metric bars), interactive HTML reports, CSV/JSON export, matplotlib plots, benchmark suite from 10 to 10,000 processes |
 
 ## Quick start
 
@@ -57,7 +64,8 @@ $S config --switch-cost 1
 $S run --trace          # process table, per-instant trace, Gantt chart, event history, report
 $S metrics
 $S compare              # every policy on the same workload
-$S export --format csv  # then: python3 scripts/plot_gantt.py schedule-gantt.csv
+$S export --format html # interactive report: open schedule.html in a browser
+$S export --format csv  # or CSV for your own tools / scripts/plot_gantt.py
 $S deadlock-demo
 $S inversion-demo
 ```
@@ -67,19 +75,24 @@ More: `generate --preset mixed --count 100 --seed 7`, `resource --name R1
 --steal`, `config --deadlock avoid --inheritance on --starvation 500`,
 `concurrent --threads 4`. Run `scheduler help` for the full list.
 
-Example `run --trace` output (2 cores, RR q=4, switch cost 1):
+Output is colored when printing to a terminal. Use `--color never` (or set
+`NO_COLOR`) for plain text, or `--plain` for ASCII only.
 
-```
-t=0     core0:P1(cs)       core1:idle         ready:[] waiting:[] done:0/3
-t=1     core0:P1           core1:P2(cs)       ready:[] waiting:[] done:0/3
-t=2     core0:P1           core1:P2           ready:[P3] waiting:[] done:0/3
-t=5     core0:P3(cs)       core1:P2           ready:[P1] waiting:[] done:0/3
-t=6     core0:P3           core1:P1(cs)       ready:[] waiting:[P2] done:0/3
-...
-Core 0 ~~~|====P1=====~~~|===P3===~~~|=P2==...|
-Core 1 ...~~~|====P2=====~~~|=======P1========|
-       0  1  2        5  6  7     9  10    12 13
-```
+### The HTML report
+
+`scheduler export --format html` writes one self-contained file that opens
+in any browser, with no internet connection needed. It has:
+- metric cards;
+- a zoomable Gantt chart (hover a slice for details, click a process to
+  highlight it);
+- a chart comparing every algorithm on the same workload;
+- a sortable, searchable process table;
+- deadlocks and a filterable event log;
+- light and dark themes.
+
+Process results and the performance report in the terminal:
+
+![results and performance report](docs/images/cli-report.png)
 
 ### Examples and benchmarks
 
@@ -107,7 +120,9 @@ switch cost 1, offered load about 0.85):
   (against 1,152 with q=16).
 - On 4 cores, per-core queues with work stealing match a shared queue's
   makespan (13,756 vs 13,779 ticks) with **50 migrations instead of 5,860**.
-- The simulator handles 10,000 processes in 50–230 ms.
+- The simulator handles 10,000 processes in 35–85 ms per algorithm. An
+  optimisation pass made the full 10k suite 1.5× faster (MLFQ 2.8×) with
+  bit-for-bit identical results.
 
 ![quantum sweep](docs/images/quantum_sweep.png)
 
@@ -141,7 +156,7 @@ documents:
 
 ## Testing
 
-221 GoogleTest cases in three binaries (`process_tests`, `scheduler_tests`,
+222 GoogleTest cases in three binaries (`process_tests`, `scheduler_tests`,
 `cli_tests`):
 
 - **Hand-computed schedules** for every policy, including the classic
@@ -199,3 +214,4 @@ All 12 planned phases are complete:
 | 10 | Workload generator, benchmark suite, plots |
 | 11 | `scheduler` CLI, CSV/JSON export |
 | 12 | Hardening (sanitizers, Valgrind), documentation |
+| + | Performance pass, colorful CLI, interactive HTML reports |

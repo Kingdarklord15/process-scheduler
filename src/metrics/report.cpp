@@ -284,7 +284,14 @@ std::string resultJson(const SimulationResult& r) {
         for (std::size_t k = 0; k < d.victims.size(); ++k) os << (k ? "," : "") << d.victims[k];
         os << "]}";
     }
-    os << "]}\n";
+    os << "],\"log\":[";
+    const std::size_t maxLog = 20000;  // keep exported files small
+    for (std::size_t i = 0; i < r.log.size() && i < maxLog; ++i) {
+        const auto& e = r.log[i];
+        os << (i ? "," : "") << "{\"t\":" << e.time << ",\"kind\":\"" << toString(e.kind) << "\",\"pid\":" << e.pid
+           << ",\"core\":" << (e.core ? std::to_string(*e.core) : "null") << ",\"value\":" << e.value << "}";
+    }
+    os << "],\"logTruncated\":" << (r.log.size() > maxLog ? "true" : "false") << "}\n";
     return os.str();
 }
 

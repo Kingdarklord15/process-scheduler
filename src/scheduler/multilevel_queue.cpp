@@ -30,7 +30,7 @@ std::string MultilevelQueueScheduler::name() const {
     return n + "]";
 }
 
-std::size_t MultilevelQueueScheduler::queueFor(const std::string& category) const {
+std::size_t MultilevelQueueScheduler::queueFor(std::string_view category) const {
     const auto it = routing_.find(category);
     return it == routing_.end() ? defaultQueue_ : it->second;
 }

@@ -17,7 +17,7 @@ using Mode = CpuCore::Mode;
 SimulationEngine::SimulationEngine(EngineConfig config, std::unique_ptr<IScheduler> policy)
     : config_(std::move(config)),
       policy_(std::move(policy)),
-      pm_(ProcessManager::Config{config_.maxActiveProcesses}),
+      pm_(ProcessManager::Config{config_.maxActiveProcesses, /*threadSafe=*/false}),
       dispatcher_(config_.contextSwitchCost, config_.chargeInitialDispatch),
       mem_(config_.memoryCapacity) {
     if (!policy_) throw InvalidOperation("a scheduling policy is required");

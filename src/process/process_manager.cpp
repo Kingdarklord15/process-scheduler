@@ -16,15 +16,13 @@ ProcessManager::ProcessManager(Config config) : config_(config) {
 }
 
 ProcessControlBlock& ProcessManager::at(Pid pid) {
-    const auto it = table_.find(pid);
-    if (it == table_.end()) throw ProcessNotFound(pid);
-    return it->second;
+    if (pid < 1 || static_cast<std::size_t>(pid) > table_.size()) throw ProcessNotFound(pid);
+    return table_[static_cast<std::size_t>(pid - 1)];
 }
 
 const ProcessControlBlock& ProcessManager::at(Pid pid) const {
-    const auto it = table_.find(pid);
-    if (it == table_.end()) throw ProcessNotFound(pid);
-    return it->second;
+    if (pid < 1 || static_cast<std::size_t>(pid) > table_.size()) throw ProcessNotFound(pid);
+    return table_[static_cast<std::size_t>(pid - 1)];
 }
 
 void ProcessManager::onStateChange(ProcessState from, ProcessState to) noexcept {
@@ -37,11 +35,9 @@ void ProcessManager::onStateChange(ProcessState from, ProcessState to) noexcept 
 Pid ProcessManager::create(ProcessSpec spec) {
     validate(spec);  // cheap checks before taking the lock
 
-    std::unique_lock lock(mutex_);
+    auto lock = writeLock();
     if (spec.parent) {
-        const auto it = table_.find(*spec.parent);
-        if (it == table_.end()) throw ProcessNotFound(*spec.parent);
-        if (it->second.state() == ProcessState::Terminated) {
+        if (at(*spec.parent).state() == ProcessState::Terminated) {
             throw InvalidOperation("parent PID " + std::to_string(*spec.parent) +
                                    " is TERMINATED and cannot create children");
         }
@@ -56,7 +52,7 @@ Pid ProcessManager::create(ProcessSpec spec) {
         at(*parent).addChild(pid);  // std::set insert; may throw only bad_alloc
     }
     try {
-        table_.emplace(pid, std::move(pcb));
+        table_.push_back(std::move(pcb));
     } catch (...) {
         if (parent) at(*parent).removeChild(pid);
         throw;
@@ -67,7 +63,7 @@ Pid ProcessManager::create(ProcessSpec spec) {
 }
 
 bool ProcessManager::admit(Pid pid, SimTime now) {
-    std::unique_lock lock(mutex_);
+    auto lock = writeLock();
     ProcessControlBlock& pcb = at(pid);
     if (pcb.state() != ProcessState::New) {
         throw InvalidStateTransition("PID " + std::to_string(pid) + " cannot be admitted from " +
@@ -87,7 +83,7 @@ bool ProcessManager::admit(Pid pid, SimTime now) {
 }
 
 void ProcessManager::transition(Pid pid, ProcessState to, SimTime now, std::optional<CoreId> core) {
-    std::unique_lock lock(mutex_);
+    auto lock = writeLock();
     ProcessControlBlock& pcb = at(pid);
     const ProcessState from = pcb.state();
     if (from == ProcessState::New && to == ProcessState::Ready) {
@@ -121,7 +117,7 @@ void ProcessManager::collectSubtree(Pid pid, std::vector<Pid>& postOrder) const 
 }
 
 std::vector<Pid> ProcessManager::terminate(Pid pid, SimTime now, ChildPolicy policy) {
-    std::unique_lock lock(mutex_);
+    auto lock = writeLock();
     ProcessControlBlock& target = at(pid);
     if (target.state() == ProcessState::Terminated) {
         throw InvalidStateTransition("PID " + std::to_string(pid) + " is already TERMINATED");
@@ -162,67 +158,50 @@ std::vector<Pid> ProcessManager::terminate(Pid pid, SimTime now, ChildPolicy pol
         }
     }
     if (const auto parent = target.parentPid()) {
-        if (const auto it = table_.find(*parent); it != table_.end()) {
-            it->second.removeChild(pid);
-        }
+        if (*parent >= 1 && static_cast<std::size_t>(*parent) <= table_.size()) at(*parent).removeChild(pid);
     }
     return killed;
 }
 
-void ProcessManager::modify(Pid pid, const std::function<void(ProcessControlBlock&)>& fn) {
-    std::unique_lock lock(mutex_);
-    ProcessControlBlock& pcb = at(pid);
-    const ProcessState before = pcb.state();
-    try {
-        fn(pcb);
-    } catch (...) {
-        // PCB operations are strongly exception-safe, but fn may have made
-        // several calls before throwing; keep the active count consistent.
-        onStateChange(before, pcb.state());
-        throw;
-    }
-    onStateChange(before, pcb.state());
-}
-
 ProcessControlBlock ProcessManager::snapshot(Pid pid) const {
-    std::shared_lock lock(mutex_);
+    auto lock = readLock();
     return at(pid);
 }
 
 std::vector<ProcessControlBlock> ProcessManager::snapshotAll() const {
-    std::shared_lock lock(mutex_);
+    auto lock = readLock();
     std::vector<ProcessControlBlock> out;
     out.reserve(table_.size());
-    for (const auto& [pid, pcb] : table_) out.push_back(pcb);
+    for (const auto& pcb : table_) out.push_back(pcb);
     return out;
 }
 
 std::vector<Pid> ProcessManager::pidsInState(ProcessState s) const {
-    std::shared_lock lock(mutex_);
+    auto lock = readLock();
     std::vector<Pid> out;
-    for (const auto& [pid, pcb] : table_) {
-        if (pcb.state() == s) out.push_back(pid);
+    for (const auto& pcb : table_) {
+        if (pcb.state() == s) out.push_back(pcb.pid());
     }
     return out;
 }
 
 ProcessState ProcessManager::stateOf(Pid pid) const {
-    std::shared_lock lock(mutex_);
+    auto lock = readLock();
     return at(pid).state();
 }
 
 bool ProcessManager::contains(Pid pid) const {
-    std::shared_lock lock(mutex_);
-    return table_.contains(pid);
+    auto lock = readLock();
+    return pid >= 1 && static_cast<std::size_t>(pid) <= table_.size();
 }
 
 std::size_t ProcessManager::size() const {
-    std::shared_lock lock(mutex_);
+    auto lock = readLock();
     return table_.size();
 }
 
 std::size_t ProcessManager::activeCount() const {
-    std::shared_lock lock(mutex_);
+    auto lock = readLock();
     return active_;
 }
 
