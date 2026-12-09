@@ -1,0 +1,102 @@
+#pragma once
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <map>
+#include <optional>
+#include <shared_mutex>
+#include <vector>
+
+#include "common/types.hpp"
+#include "process/pcb.hpp"
+#include "process/process_spec.hpp"
+#include "process/process_state.hpp"
+
+namespace sched {
+
+/// What happens to live children when their parent is terminated.
+enum class ChildPolicy : std::uint8_t {
+    Cascade,  ///< kill the whole subtree (deepest descendants first)
+    Orphan,   ///< detach the children; they keep running with no parent
+};
+
+/// Owns the process table: creation, PID assignment, admission, state
+/// changes, parent/child links and termination.
+///
+/// Thread safety: all public members may be called concurrently.
+/// A `std::shared_mutex` lets readers (snapshots, queries) proceed in
+/// parallel while writers are exclusive. No reference into the table ever
+/// escapes the lock: reads return copies, writes go through member functions
+/// or `modify()`.
+class ProcessManager {
+public:
+    struct Config {
+        /// Degree of multiprogramming: maximum number of processes that may be
+        /// READY, RUNNING or WAITING at once. `admit()` refuses beyond this.
+        std::size_t maxActiveProcesses = std::numeric_limits<std::size_t>::max();
+    };
+
+    ProcessManager() : ProcessManager(Config{}) {}
+    explicit ProcessManager(Config config);
+
+    ProcessManager(const ProcessManager&) = delete;
+    ProcessManager& operator=(const ProcessManager&) = delete;
+
+    /// Validate `spec`, assign the next PID and insert the process in NEW.
+    /// If `spec.parent` is set the parent must exist and not be TERMINATED.
+    Pid create(ProcessSpec spec);
+
+    /// Long-term scheduling: NEW -> READY at `now` (>= arrival time).
+    /// Returns false, leaving the process in NEW, when the multiprogramming
+    /// limit is reached.
+    bool admit(Pid pid, SimTime now);
+
+    /// Any normal state change (see ProcessControlBlock::transitionTo).
+    void transition(Pid pid, ProcessState to, SimTime now,
+                    std::optional<CoreId> core = std::nullopt);
+
+    /// Forced termination of `pid` and, depending on `policy`, its live
+    /// descendants. Returns the PIDs terminated, in the order they were
+    /// killed (descendants before ancestors). The terminated process is
+    /// removed from its parent's child set.
+    std::vector<Pid> terminate(Pid pid, SimTime now, ChildPolicy policy = ChildPolicy::Cascade);
+
+    /// Run `fn` on the PCB under the exclusive lock (burst progress, priority
+    /// changes, resource bookkeeping). `fn` must not call back into this
+    /// ProcessManager (that would self-deadlock). State changes made inside
+    /// `fn` are reflected in the active-process count.
+    void modify(Pid pid, const std::function<void(ProcessControlBlock&)>& fn);
+
+    // ---- Queries (shared lock, return copies) -------------------------------
+    [[nodiscard]] ProcessControlBlock snapshot(Pid pid) const;
+    [[nodiscard]] std::vector<ProcessControlBlock> snapshotAll() const;  ///< ordered by PID
+    [[nodiscard]] std::vector<Pid> pidsInState(ProcessState s) const;    ///< ordered by PID
+    [[nodiscard]] ProcessState stateOf(Pid pid) const;
+    [[nodiscard]] bool contains(Pid pid) const;
+    [[nodiscard]] std::size_t size() const;
+    [[nodiscard]] std::size_t activeCount() const;
+
+    /// Lock-free counters, safe to poll from a monitoring thread.
+    [[nodiscard]] std::uint64_t createdCount() const noexcept { return created_.load(std::memory_order_relaxed); }
+    [[nodiscard]] std::uint64_t terminatedCount() const noexcept { return terminated_.load(std::memory_order_relaxed); }
+
+private:
+    ProcessControlBlock& at(Pid pid);              // caller holds the lock
+    const ProcessControlBlock& at(Pid pid) const;  // caller holds the lock
+    void onStateChange(ProcessState from, ProcessState to) noexcept;  // caller holds unique lock
+    void collectSubtree(Pid pid, std::vector<Pid>& postOrder) const;  // caller holds the lock
+
+    const Config config_;
+    mutable std::shared_mutex mutex_;
+    std::map<Pid, ProcessControlBlock> table_;  // ordered: deterministic iteration
+    Pid nextPid_ = 1;                            // guarded by mutex_
+    std::size_t active_ = 0;                     // guarded by mutex_
+
+    std::atomic<std::uint64_t> created_{0};
+    std::atomic<std::uint64_t> terminated_{0};
+};
+
+}  // namespace sched

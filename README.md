@@ -1,0 +1,71 @@
+# Process Scheduler Simulator (C++20)
+
+A deterministic, discrete-event simulator of operating-system CPU scheduling:
+process life cycle, scheduling policies, multi-core dispatch, context-switch
+cost, I/O blocking, deadlock handling and performance analysis. It also has a
+separate concurrent mode that uses real threads.
+
+> This is a **simulation** of OS dispatcher behaviour. It does not perform
+> hardware context switches, and the scheduling it models is independent of how
+> the host OS schedules the simulator's own threads.
+
+See [`docs/architecture.md`](docs/architecture.md) for the full design.
+
+## Status
+
+| Phase | Content | Status |
+|---|---|---|
+| 1 | Architecture, PCB, process state machine, ProcessManager | ✅ done, 45 tests |
+| 2 | Scheduler interface; FCFS, SJF, SRTF, RR, Priority | next |
+| 3–12 | Event engine, I/O, context switching, MLFQ, multi-core, deadlocks, metrics, CLI | planned |
+
+### What Phase 1 provides
+
+- `BurstSequence`: validated `CPU (IO CPU)*` burst lists; zero-length bursts are rejected.
+- `ProcessControlBlock`: identity, a strict five-state machine (NEW, READY, RUNNING,
+  WAITING, TERMINATED) that rejects illegal transitions, burst cursor, per-state time
+  accounting, response/turnaround/waiting time, dispatch/preemption/migration counters,
+  core assignment, effective vs base priority, resource holdings and a simulated register
+  context.
+- `ProcessManager`: thread-safe process table (`std::shared_mutex`), PID assignment,
+  admission control (degree of multiprogramming), parent/child trees, cascade or orphan
+  termination, lock-free atomic counters. Every operation is all-or-nothing on error.
+
+## Build and test
+
+Requirements: Linux, CMake ≥ 3.20, GCC ≥ 11 or Clang ≥ 14. GoogleTest is taken from the
+system (`libgtest-dev`) if present; otherwise CMake downloads it.
+
+```bash
+cmake -S . -B build -G Ninja          # or omit -G Ninja to use make
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/phase1_demo                   # walks two processes through their life cycle
+```
+
+Sanitizer and Valgrind builds:
+
+```bash
+cmake -S . -B build-asan -DSCHED_ENABLE_ASAN=ON -DSCHED_ENABLE_UBSAN=ON && cmake --build build-asan
+./build-asan/tests/process_tests
+
+cmake -S . -B build-tsan -DSCHED_ENABLE_TSAN=ON && cmake --build build-tsan
+./build-tsan/tests/process_tests
+
+valgrind --leak-check=full --error-exitcode=1 ./build/tests/process_tests
+```
+
+All four configurations (normal, ASan+UBSan, TSan, Valgrind) pass cleanly for Phase 1.
+
+## Layout
+
+```
+include/   public headers by module (common, process, scheduler, cpu, memory, resources, events, metrics)
+src/       implementations, same modules (+ cli)
+tests/     GoogleTest suites
+examples/  runnable demos
+docs/      architecture and, in later phases, algorithm/simulation/benchmark notes
+benchmarks/, scripts/   added in Phases 10–11
+```
+
+Directories for later phases are present but empty. Nothing in them is presented as finished.
