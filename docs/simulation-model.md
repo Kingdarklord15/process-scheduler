@@ -71,8 +71,9 @@ This models OS dispatcher behaviour. No real hardware context switch happens.
 ## Metric identities (checked by property tests)
 
 - `turnaround = CPU + I/O + waiting` for every process
-- `waiting == time measured in READY` (because switch-in time is READY time
-  and I/O never queues)
+- `waiting == time measured in READY` when no resources are used (switch-in
+  time is READY time and I/O never queues); with resources, the time
+  blocked on a resource is added (see `resources-and-deadlocks.md`)
 - per core: `busy + switching + idle = makespan`
 - total busy time over all cores = total CPU demand (work conservation)
 - no two Gantt slices overlap on a core, and no process is in two places at once

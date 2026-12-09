@@ -319,8 +319,8 @@ Both modes reuse the same policies and PCBs; only the driver differs.
 | 5 | Dispatcher, context-switch cost, simulated registers | **Done** |
 | 6 | Multilevel Queue, MLFQ, aging, boost | **Done** |
 | 7 | Multi-core, affinity, migration, load balancing, work stealing, concurrent mode | **Done** |
-| 8 | Memory, resources, RAG, Banker's, detection and recovery | planned |
-| 9 | Starvation detection, priority inversion, inheritance | planned |
+| 8 | Memory, resources, RAG, Banker's, detection and recovery | **Done** |
+| 9 | Starvation detection, priority inversion, inheritance | **Done** |
 | 10 | Metrics engine, workload generator, benchmarks | planned |
 | 11 | CLI, text Gantt, CSV export, Python plots | planned |
 | 12 | Hardening, documentation | planned |

@@ -35,6 +35,15 @@ struct LogEntry {
         IoComplete,        ///< I/O done, back to ready
         Exit,              ///< last CPU burst done
         PriorityChange,    ///< aging changed the effective priority
+        ResourceAcquire,   ///< got the instances immediately (value = resource id)
+        ResourceWait,      ///< blocked waiting for a resource (value = resource id)
+        ResourceGranted,   ///< a waited-for request was granted
+        ResourceRelease,   ///< released instances (value = resource id)
+        Deadlock,          ///< part of a detected deadlock
+        Killed,            ///< terminated as a deadlock-recovery victim
+        ResourcePreempted, ///< resources taken away to break a deadlock
+        PriorityInherit,   ///< raised by priority inheritance (value = new priority)
+        PriorityRestore,   ///< inheritance ended (value = restored priority)
     };
     SimTime time;
     Kind kind;
@@ -66,6 +75,23 @@ struct ProcessResult {
     std::uint32_t preemptions;
     std::uint32_t migrations;
     bool starved;            ///< maxReadyWait exceeded the configured threshold
+    bool finished = true;    ///< ran to completion (false: killed or simulation stopped)
+    bool killed = false;     ///< deadlock-recovery victim
+};
+
+/// One deadlock found during a run, and what was done about it.
+struct DeadlockEvent {
+    SimTime time;
+    std::vector<Pid> processes;            ///< deadlocked processes
+    std::vector<std::vector<Pid>> cycles;  ///< circular waits (wait-for graph)
+    std::string action;                    ///< "stopped", "terminated victims", "preempted resources"
+    std::vector<Pid> victims;
+    std::string state;                     ///< allocation/request matrices at detection
+    // The four Coffman conditions as observed in this deadlock:
+    bool mutualExclusion = true;   ///< instances are never shared (model property)
+    bool holdAndWait = true;       ///< every deadlocked process holds and waits
+    bool noPreemption = true;      ///< false when recovery preempts resources
+    bool circularWait = true;      ///< a cycle exists in the wait-for graph
 };
 
 struct CoreResult {
@@ -78,6 +104,8 @@ struct CoreResult {
 
 struct Summary {
     std::size_t processes = 0;
+    std::size_t completed = 0;       ///< averages are over completed processes only
+    std::size_t killed = 0;
     SimTime makespan = 0;            ///< time 0 .. last completion
     double avgWaiting = 0;
     double avgTurnaround = 0;
@@ -102,6 +130,9 @@ struct SimulationResult {
     std::vector<CoreResult> coreStats;
     std::vector<GanttSlice> gantt;          ///< ordered by (start, core)
     std::vector<LogEntry> log;              ///< chronological
+    std::vector<DeadlockEvent> deadlocks;
+    bool stoppedOnDeadlock = false;
+    MemoryKb peakMemory = 0;
     Summary summary;
 };
 

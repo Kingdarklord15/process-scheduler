@@ -66,6 +66,9 @@ add_library(scheduler_core
   src/cpu/concurrent_executor.cpp
   src/events/simulation_engine.cpp
   src/metrics/metrics.cpp
+  src/resources/resource_manager.cpp
+  src/resources/deadlock.cpp
+  src/memory/memory_manager.cpp
   src/metrics/report.cpp
 )
 target_include_directories(scheduler_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -79,6 +82,8 @@ if(SCHED_BUILD_EXAMPLES)
   target_link_libraries(compare_algorithms PRIVATE scheduler_core)
   add_executable(multicore_demo examples/multicore_demo.cpp)
   target_link_libraries(multicore_demo PRIVATE scheduler_core)
+  add_executable(deadlock_demo examples/deadlock_demo.cpp)
+  target_link_libraries(deadlock_demo PRIVATE scheduler_core)
 endif()
 
 # ---- Tests ------------------------------------------------------------------

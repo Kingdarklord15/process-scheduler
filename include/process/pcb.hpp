@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "common/types.hpp"
 #include "process/burst.hpp"
@@ -48,6 +49,7 @@ public:
     [[nodiscard]] const BurstSequence& bursts() const noexcept { return bursts_; }
     [[nodiscard]] const std::string& category() const noexcept { return category_; }
     [[nodiscard]] std::uint64_t affinityMask() const noexcept { return affinity_; }
+    [[nodiscard]] const std::vector<ResourceAction>& resourceScript() const noexcept { return script_; }
     [[nodiscard]] bool mayRunOn(CoreId core) const noexcept {
         return core >= 0 && core < 64 && ((affinity_ >> core) & 1U) != 0;
     }
@@ -121,6 +123,9 @@ public:
     [[nodiscard]] std::int32_t heldCount(ResourceId r) const;
     void recordAllocation(ResourceId r, std::int32_t count);
     void recordRelease(ResourceId r, std::int32_t count);
+    /// Replace the holdings record (keeps the PCB in sync with the resource
+    /// manager after grants, releases and preemption).
+    void setHeldResources(std::map<ResourceId, std::int32_t> held) { held_ = std::move(held); }
 
     // ---- Timing / metrics -----------------------------------------------------
     [[nodiscard]] std::optional<SimTime> firstRunTime() const noexcept { return firstRun_; }
@@ -154,6 +159,7 @@ private:
     BurstSequence bursts_;
     std::string category_;
     std::uint64_t affinity_;
+    std::vector<ResourceAction> script_;
     std::optional<Pid> parent_;
     std::set<Pid> children_;
 

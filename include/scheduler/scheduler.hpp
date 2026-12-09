@@ -35,7 +35,9 @@ enum class ReadyReason : std::uint8_t {
     IoCompletion,  ///< returned from an I/O burst
     Preempted,     ///< a better process took its core
     SliceExpired,  ///< its time slice ran out
-    Migrated,      ///< moved between per-core queues (stealing / balancing)
+    Migrated,         ///< moved between per-core queues (stealing / balancing)
+    Unblocked,        ///< a resource it waited for was granted
+    PriorityChanged,  ///< re-queued because its effective priority changed (inheritance)
 };
 
 /// A priority change a policy asks the engine to mirror into a PCB

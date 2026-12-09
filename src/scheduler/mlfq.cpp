@@ -77,6 +77,8 @@ void MlfqScheduler::enqueue(const ProcessView& p, ReadyReason why, SimTime now) 
         case ReadyReason::SliceExpired:  // already demoted in onSliceExpired
         case ReadyReason::IoCompletion:  // keeps level and used allotment
         case ReadyReason::Migrated:      // new instance: starts at level 0 (see docs)
+        case ReadyReason::Unblocked:
+        case ReadyReason::PriorityChanged:
             s.runningSince.reset();
             break;
     }

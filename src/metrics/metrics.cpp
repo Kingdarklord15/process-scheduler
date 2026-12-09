@@ -18,6 +18,15 @@ const char* toString(LogEntry::Kind k) noexcept {
         case K::IoComplete:        return "IO_DONE";
         case K::Exit:              return "EXIT";
         case K::PriorityChange:    return "PRIORITY";
+        case K::ResourceAcquire:   return "ACQUIRE";
+        case K::ResourceWait:      return "RES_WAIT";
+        case K::ResourceGranted:   return "GRANTED";
+        case K::ResourceRelease:   return "RELEASE";
+        case K::Deadlock:          return "DEADLOCK";
+        case K::Killed:            return "KILLED";
+        case K::ResourcePreempted: return "RES_PREEMPT";
+        case K::PriorityInherit:   return "INHERIT";
+        case K::PriorityRestore:   return "RESTORE";
     }
     return "?";
 }
@@ -39,12 +48,17 @@ Summary summarize(const std::vector<ProcessResult>& processes, const std::vector
     Summary s;
     s.processes = processes.size();
     s.makespan = makespan;
-    if (processes.empty()) return s;
+    for (const auto& p : processes) {
+        if (p.killed) ++s.killed;
+        if (p.finished) ++s.completed;
+    }
+    if (s.completed == 0) return s;
 
     double w = 0, t = 0, r = 0;
     std::vector<double> slowdown;
     slowdown.reserve(processes.size());
     for (const auto& p : processes) {
+        if (!p.finished) continue;
         w += static_cast<double>(p.waiting);
         t += static_cast<double>(p.turnaround);
         r += static_cast<double>(p.response);
@@ -57,7 +71,7 @@ Summary summarize(const std::vector<ProcessResult>& processes, const std::vector
         slowdown.push_back(static_cast<double>(p.turnaround) /
                            static_cast<double>(p.totalCpu + p.totalIo));
     }
-    const auto n = static_cast<double>(processes.size());
+    const auto n = static_cast<double>(s.completed);
     s.avgWaiting = w / n;
     s.avgTurnaround = t / n;
     s.avgResponse = r / n;
