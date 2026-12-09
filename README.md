@@ -1,88 +1,201 @@
 # Process Scheduler Simulator (C++20)
 
-A deterministic, discrete-event simulator of operating-system CPU scheduling:
-process life cycle, scheduling policies, multi-core dispatch, context-switch
-cost, I/O blocking, deadlock handling and performance analysis. It also has a
-separate concurrent mode that uses real threads.
+A deterministic, discrete-event simulator of operating-system process
+management and CPU scheduling. It covers the five-state process model, nine
+scheduling policies, I/O blocking, context-switch cost, multi-core scheduling
+with work stealing, resource allocation with deadlock detection / recovery /
+Banker's avoidance, priority inversion with priority inheritance, and a
+benchmark suite. It also has a separate, genuinely multithreaded execution
+mode.
 
 > This is a **simulation** of OS dispatcher behaviour. It does not perform
 > hardware context switches, and the scheduling it models is independent of how
 > the host OS schedules the simulator's own threads.
 
-See [`docs/architecture.md`](docs/architecture.md) for the full design.
+![Gantt chart exported by the CLI](docs/images/example-gantt.png)
 
-## Status
+## Highlights
 
-| Phase | Content | Status |
-|---|---|---|
-| 1 | Architecture, PCB, process state machine, ProcessManager | ✅ done |
-| 2 | Scheduler interface; FCFS, SJF, SRTF, RR, Priority (+aging, starvation detection) | ✅ done |
-| 3 | Discrete-event simulation engine with fixed same-instant ordering | ✅ done |
-| 4 | I/O bursts, WAITING state, I/O completion events | ✅ done |
-| 5 | Dispatcher, context-switch cost, simulated register save/restore | ✅ done |
-| 6 | Multilevel Queue (per-queue policies) and MLFQ (allotments, aging, boost) | ✅ done |
-| 7 | Per-core queues, CPU affinity, work stealing, load balancing, threaded concurrent mode | ✅ done |
-| 8 | Memory admission, multi-instance resources, RAG / wait-for graph, deadlock detection, recovery (terminate / preempt), Banker's avoidance | ✅ done |
-| 9 | Starvation detection, aging, priority inversion demo, priority inheritance (with chains) | ✅ done |
-| 10 | Seeded workload generator, presets, benchmark suite (10–10,000 processes), plots | ✅ done |
-| 11–12 | CLI, documentation polish | in progress |
+| Area | What is implemented |
+|---|---|
+| Processes | PCB with a strict 5-state machine (illegal transitions throw), CPU/I-O burst sequences, per-state time accounting, parent/child trees, thread-safe process table |
+| Scheduling | FCFS, SJF, SRTF, Round Robin, Priority (preemptive or not, configurable direction, aging), Multilevel Queue (a policy per queue), MLFQ (allotments, demotion, aging, boost), all behind one `IScheduler` interface |
+| Engine | Discrete-event simulation with a fixed, documented same-instant order; bit-for-bit repeatable |
+| Context switches | Configurable cost, non-interruptible switches, switch time kept separate from idle time, simulated register save/restore with an integrity check |
+| Multi-core | Shared or per-core ready queues, CPU affinity, migration counting, work stealing, periodic load balancing |
+| Concurrency | Threaded mode with one `std::thread` per core, a mutex/condition-variable barrier, a concurrent queue and atomics; clean under ThreadSanitizer |
+| Resources | Memory-gated admission, multi-instance resources, per-process lock scripts, wait queues |
+| Deadlocks | Matrix detection, wait-for graph with cycle reporting, the four Coffman conditions per deadlock, recovery by termination or preemption, Banker's avoidance |
+| Starvation / inversion | Starvation detection, aging, priority-inversion demo, priority inheritance (including chains) |
+| Metrics | Waiting, turnaround, response, utilization, switch overhead, throughput, preemptions, migrations, max wait, Jain fairness |
+| Tooling | `scheduler` CLI, CSV/JSON export, matplotlib Gantt and benchmark plots, benchmark suite from 10 to 10,000 processes |
 
-Benchmark results (all measured, with charts): [`docs/benchmarks.md`](docs/benchmarks.md).
+## Quick start
 
-See also [`docs/scheduling-algorithms.md`](docs/scheduling-algorithms.md),
-[`docs/simulation-model.md`](docs/simulation-model.md) and
-[`docs/resources-and-deadlocks.md`](docs/resources-and-deadlocks.md).
-
-### What Phase 1 provides
-
-- `BurstSequence`: validated `CPU (IO CPU)*` burst lists; zero-length bursts are rejected.
-- `ProcessControlBlock`: identity, a strict five-state machine (NEW, READY, RUNNING,
-  WAITING, TERMINATED) that rejects illegal transitions, burst cursor, per-state time
-  accounting, response/turnaround/waiting time, dispatch/preemption/migration counters,
-  core assignment, effective vs base priority, resource holdings and a simulated register
-  context.
-- `ProcessManager`: thread-safe process table (`std::shared_mutex`), PID assignment,
-  admission control (degree of multiprogramming), parent/child trees, cascade or orphan
-  termination, lock-free atomic counters. Every operation is all-or-nothing on error.
-
-## Build and test
-
-Requirements: Linux, CMake ≥ 3.20, GCC ≥ 11 or Clang ≥ 14. GoogleTest is taken from the
-system (`libgtest-dev`) if present; otherwise CMake downloads it.
+Requirements: Linux, CMake ≥ 3.20, GCC ≥ 11 or Clang ≥ 14, and Python 3 with
+matplotlib (only for plots). GoogleTest is taken from the system
+(`libgtest-dev`) if present; otherwise CMake downloads it.
 
 ```bash
-cmake -S . -B build -G Ninja          # or omit -G Ninja to use make
-cmake --build build
+cmake -S . -B build && cmake --build build -j
 ctest --test-dir build --output-on-failure
-./build/phase1_demo                   # walks two processes through their life cycle
-./build/compare_algorithms 1          # same workload under every policy, switch cost 1
-./build/multicore_demo                # 1 vs 4 cores, shared vs per-core queues, stealing, threads
-./build/deadlock_demo                 # deadlock detect/terminate/preempt/avoid + priority inversion
 ```
 
-Sanitizer and Valgrind builds:
+### The `scheduler` CLI
+
+The workload and settings live in a session file (`./scheduler-session.txt`),
+so commands can be issued one at a time:
+
+```bash
+S=./build/scheduler
+$S create --name P1 --arrival 0 --burst 10 --priority 2
+$S create --name P2 --arrival 1 --bursts 4,3,2 --priority 1     # CPU 4, I/O 3, CPU 2
+$S create --name P3 --arrival 2 --burst 3 --priority 3
+$S algorithm --type rr --quantum 4
+$S cores --count 2
+$S config --switch-cost 1
+$S run --trace          # process table, per-instant trace, Gantt chart, event history, report
+$S metrics
+$S compare              # every policy on the same workload
+$S export --format csv  # then: python3 scripts/plot_gantt.py schedule-gantt.csv
+$S deadlock-demo
+$S inversion-demo
+```
+
+More: `generate --preset mixed --count 100 --seed 7`, `resource --name R1
+--instances 1`, `create ... --lock R1@2-6`, `cores --count 4 --per-core
+--steal`, `config --deadlock avoid --inheritance on --starvation 500`,
+`concurrent --threads 4`. Run `scheduler help` for the full list.
+
+Example `run --trace` output (2 cores, RR q=4, switch cost 1):
+
+```
+t=0     core0:P1(cs)       core1:idle         ready:[] waiting:[] done:0/3
+t=1     core0:P1           core1:P2(cs)       ready:[] waiting:[] done:0/3
+t=2     core0:P1           core1:P2           ready:[P3] waiting:[] done:0/3
+t=5     core0:P3(cs)       core1:P2           ready:[P1] waiting:[] done:0/3
+t=6     core0:P3           core1:P1(cs)       ready:[] waiting:[P2] done:0/3
+...
+Core 0 ~~~|====P1=====~~~|===P3===~~~|=P2==...|
+Core 1 ...~~~|====P2=====~~~|=======P1========|
+       0  1  2        5  6  7     9  10    12 13
+```
+
+### Examples and benchmarks
+
+```bash
+./build/compare_algorithms 1    # one workload under every policy
+./build/multicore_demo          # 1 vs 4 cores, shared vs per-core queues, stealing, threads
+./build/deadlock_demo           # detect / terminate / preempt / avoid + priority inversion
+
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DSCHED_BUILD_TESTS=OFF && cmake --build build-release
+./build-release/run_benchmarks benchmark-results
+python3 scripts/plot_benchmarks.py benchmark-results docs/images
+```
+
+## Results
+
+All measured; see [`docs/benchmarks.md`](docs/benchmarks.md) for the full
+tables and the raw CSV files. A few findings on 10,000 processes (1 core,
+switch cost 1, offered load about 0.85):
+
+- SJF has the lowest average wait (230 ticks) but a long tail; **SRTF's
+  worst wait reaches 268,331 ticks** because long jobs starve.
+- Aging cuts preemptive priority's starved processes from **1,280 to 112**.
+- Round Robin with q=4 spends about 24% of the CPU on switches. That turns a
+  stable load into overload, and the average wait jumps to 18,044 ticks
+  (against 1,152 with q=16).
+- On 4 cores, per-core queues with work stealing match a shared queue's
+  makespan (13,756 vs 13,779 ticks) with **50 migrations instead of 5,860**.
+- The simulator handles 10,000 processes in 50–230 ms.
+
+![quantum sweep](docs/images/quantum_sweep.png)
+
+## Architecture
+
+```
+cli/         scheduler CLI (session file, commands)            ← UI, depends on everything below
+events/      SimulationEngine (discrete-event loop), EventQueue
+cpu/         CpuCore, Dispatcher, ConcurrentExecutor (threads)
+scheduler/   IScheduler + FCFS, SJF/SRTF, RR, Priority, MLQ, MLFQ, PerCore, factory
+process/     ProcessControlBlock, ProcessManager, BurstSequence, ProcessSpec
+memory/      MemoryManager
+resources/   ResourceManager, deadlock detection, Banker's, wait-for graph
+metrics/     SimulationResult, summary metrics, text/CSV/JSON reports
+workload/    seeded workload generator and presets
+```
+
+Policies only rank processes; the engine owns all state changes. So every
+policy runs on the identical engine and comparisons are fair. Design
+documents:
+
+- [`docs/architecture.md`](docs/architecture.md): modules, interfaces,
+  state machine, design decisions
+- [`docs/simulation-model.md`](docs/simulation-model.md): event ordering,
+  I/O, context switches, multi-core, the threaded mode, metric identities
+- [`docs/scheduling-algorithms.md`](docs/scheduling-algorithms.md): every
+  policy, tie-breaking, aging
+- [`docs/resources-and-deadlocks.md`](docs/resources-and-deadlocks.md):
+  memory, resources, deadlocks, priority inheritance
+- [`docs/benchmarks.md`](docs/benchmarks.md): measured results
+
+## Testing
+
+221 GoogleTest cases in three binaries (`process_tests`, `scheduler_tests`,
+`cli_tests`):
+
+- **Hand-computed schedules** for every policy, including the classic
+  Silberschatz examples, simultaneous arrivals, equal priorities, a single
+  process, idle gaps, quantum expiry at an arrival, a process arriving
+  during a context switch, deadlocks, Banker's, and priority inversion.
+- **Property tests** on seeded random workloads across policies, core
+  counts, switch costs, affinity, stealing, balancing and deadlock modes:
+  work conservation, no process on two cores at once, affinity respected,
+  `turnaround = CPU + I/O + waiting`, determinism.
+- **Concurrency tests** for the process table, barrier, queue and threaded
+  executor, which equals the deterministic engine with one worker.
+
+Every suite passes under AddressSanitizer + UndefinedBehaviorSanitizer and
+ThreadSanitizer. Valgrind is clean on the CLI and process suites and on the
+deterministic part of the scheduler suite (the randomized and threaded cases
+are left to the sanitizers, where they run much faster):
 
 ```bash
 cmake -S . -B build-asan -DSCHED_ENABLE_ASAN=ON -DSCHED_ENABLE_UBSAN=ON && cmake --build build-asan
-./build-asan/tests/process_tests && ./build-asan/tests/scheduler_tests
-
 cmake -S . -B build-tsan -DSCHED_ENABLE_TSAN=ON && cmake --build build-tsan
-./build-tsan/tests/process_tests
-
-valgrind --leak-check=full --error-exitcode=1 ./build/tests/process_tests
+valgrind --leak-check=full --error-exitcode=1 ./build/tests/cli_tests
 ```
 
-All test suites pass under the normal, ASan+UBSan and TSan builds.
+The property tests found three real bugs during development, each fixed
+with a regression test: an aging/preemption livelock, an I/O-completion
+ordering mismatch between the two execution modes, and a core left idle
+when a dispatched process blocked on a resource at once.
 
-## Layout
+## Known limitations
 
-```
-include/   public headers by module (common, process, scheduler, cpu, memory, resources, events, metrics)
-src/       implementations, same modules (+ cli)
-tests/     GoogleTest suites
-examples/  runnable demos
-docs/      architecture and, in later phases, algorithm/simulation/benchmark notes
-benchmarks/, scripts/   added in Phases 10–11
-```
+- Burst lengths are known to the scheduler (SJF/SRTF use the true next
+  burst, not an exponential-average prediction).
+- Memory is a capacity counter: no address space, paging or fragmentation.
+- Each process has its own I/O device: I/O never queues.
+- Deadlock recovery by preemption keeps the victim's CPU progress (no
+  rollback to a checkpoint).
+- The threaded mode is round robin only and does not model resources.
 
-Directories for later phases are present but empty. Nothing in them is presented as finished.
+## Status
+
+All 12 planned phases are complete:
+
+| Phase | Content |
+|---|---|
+| 1 | Architecture, PCB, process state machine, ProcessManager |
+| 2 | Scheduler interface; FCFS, SJF, SRTF, RR, Priority (+aging, starvation detection) |
+| 3 | Discrete-event simulation engine with a fixed same-instant order |
+| 4 | I/O bursts, WAITING state, I/O completion events |
+| 5 | Dispatcher, context-switch cost, simulated register save/restore |
+| 6 | Multilevel Queue and MLFQ |
+| 7 | Per-core queues, affinity, work stealing, load balancing, threaded mode |
+| 8 | Memory, resources, deadlock detection, recovery, Banker's avoidance |
+| 9 | Starvation, aging, priority inversion, priority inheritance |
+| 10 | Workload generator, benchmark suite, plots |
+| 11 | `scheduler` CLI, CSV/JSON export |
+| 12 | Hardening (sanitizers, Valgrind), documentation |
