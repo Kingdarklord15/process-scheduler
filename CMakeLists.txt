@@ -62,6 +62,7 @@ add_library(scheduler_core
   src/scheduler/multilevel_queue.cpp
   src/scheduler/mlfq.cpp
   src/scheduler/per_core.cpp
+  src/scheduler/policy_factory.cpp
   src/cpu/dispatcher.cpp
   src/cpu/concurrent_executor.cpp
   src/events/simulation_engine.cpp
@@ -69,6 +70,7 @@ add_library(scheduler_core
   src/resources/resource_manager.cpp
   src/resources/deadlock.cpp
   src/memory/memory_manager.cpp
+  src/workload/workload_generator.cpp
   src/metrics/report.cpp
 )
 target_include_directories(scheduler_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -84,6 +86,13 @@ if(SCHED_BUILD_EXAMPLES)
   target_link_libraries(multicore_demo PRIVATE scheduler_core)
   add_executable(deadlock_demo examples/deadlock_demo.cpp)
   target_link_libraries(deadlock_demo PRIVATE scheduler_core)
+endif()
+
+# ---- Benchmarks -------------------------------------------------------------
+option(SCHED_BUILD_BENCHMARKS "Build the benchmark suite" ON)
+if(SCHED_BUILD_BENCHMARKS)
+  add_executable(run_benchmarks benchmarks/run_benchmarks.cpp)
+  target_link_libraries(run_benchmarks PRIVATE scheduler_core)
 endif()
 
 # ---- Tests ------------------------------------------------------------------

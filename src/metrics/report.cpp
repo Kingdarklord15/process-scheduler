@@ -160,7 +160,8 @@ std::string renderComparison(const std::vector<SimulationResult>& runs) {
        << "Fair\n";
     for (const auto& r : runs) {
         const Summary& s = r.summary;
-        os << std::left << std::setw(42) << r.algorithm << std::setw(9) << fixed(s.avgWaiting)
+        const std::string name = r.algorithm.size() >= 41 ? r.algorithm.substr(0, 39) + "~" : r.algorithm;
+        os << std::left << std::setw(42) << name << std::setw(9) << fixed(s.avgWaiting)
            << std::setw(9) << fixed(s.avgTurnaround) << std::setw(9) << fixed(s.avgResponse)
            << std::setw(8) << fixed(s.cpuUtilization, 1) << std::setw(10) << fixed(s.throughput, 4)
            << std::setw(6) << s.contextSwitches << std::setw(6) << s.preemptions << std::setw(8)

@@ -247,8 +247,13 @@ void SimulationEngine::retryPendingAdmissions(SimTime t) {
 
 void SimulationEngine::dispatchIdleCores(SimTime t) {
     for (CpuCore& c : cores_) {
-        if (c.mode != Mode::Idle || policy_->empty()) continue;
-        if (const auto next = policy_->pickNext(c.id, t)) dispatch(c, *next, t);
+        // A process may block on a resource the moment it is dispatched,
+        // leaving the core idle again: keep filling it until something runs.
+        while (c.mode == Mode::Idle && !policy_->empty() && !stopped_) {
+            const auto next = policy_->pickNext(c.id, t);
+            if (!next) break;
+            dispatch(c, *next, t);
+        }
     }
 }
 
@@ -264,7 +269,7 @@ void SimulationEngine::dispatchAndPreempt(SimTime t) {
                 const auto cand = policy_->peekFor(c.id);
                 if (!cand || !policy_->shouldPreempt(view(*c.current), view(*cand))) continue;
                 preemptCore(c, t, ReadyReason::Preempted);
-                if (const auto next = policy_->pickNext(c.id, t)) dispatch(c, *next, t);
+                dispatchIdleCores(t);
                 changed = true;
             }
         }

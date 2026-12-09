@@ -24,7 +24,10 @@ See [`docs/architecture.md`](docs/architecture.md) for the full design.
 | 7 | Per-core queues, CPU affinity, work stealing, load balancing, threaded concurrent mode | ✅ done |
 | 8 | Memory admission, multi-instance resources, RAG / wait-for graph, deadlock detection, recovery (terminate / preempt), Banker's avoidance | ✅ done |
 | 9 | Starvation detection, aging, priority inversion demo, priority inheritance (with chains) | ✅ done |
-| 10–12 | Workload generator, benchmarks, CLI, plots | in progress |
+| 10 | Seeded workload generator, presets, benchmark suite (10–10,000 processes), plots | ✅ done |
+| 11–12 | CLI, documentation polish | in progress |
+
+Benchmark results (all measured, with charts): [`docs/benchmarks.md`](docs/benchmarks.md).
 
 See also [`docs/scheduling-algorithms.md`](docs/scheduling-algorithms.md),
 [`docs/simulation-model.md`](docs/simulation-model.md) and

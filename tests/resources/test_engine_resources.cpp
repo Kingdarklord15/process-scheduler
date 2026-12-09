@@ -297,3 +297,19 @@ TEST_P(ResourceRandom, EveryHandlingModeTerminatesCorrectly) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Seeds, ResourceRandom, ::testing::Values(1u, 5u, 77u, 500u, 9001u));
+
+TEST(EngineResources, CoreIsRefilledWhenDispatchedProcessBlocksImmediately) {
+    // Regression: X holds R. Y is dispatched and blocks on R at its very
+    // first step; the core must immediately take Z instead of idling forever.
+    EngineConfig c;
+    c.resourceTypes = {{"R", 1}};
+    const std::vector<ProcessSpec> w{withScript(proc("X", 0, {6}), {{K::Acquire, 0, 0}, {K::Release, 5, 0}}),
+                                     withScript(proc("Y", 0, {2}), {{K::Acquire, 0, 0}, {K::Release, 1, 0}}),
+                                     proc("Z", 0, {3})};
+    const auto r = simulate(w, std::make_unique<RoundRobinScheduler>(2), c);
+    // RR q=2: X 0-2 (holds R); Y is dispatched at 2 and blocks at once, so Z
+    // runs 2-4; X 4-6; Z 6-7 exits; X 7-9 releases R at t=8 (Y granted) and
+    // finishes its 6 ticks at 9; Y 9-11.
+    EXPECT_EQ(runSlices(r), (std::vector<Slice>{{"X", 0, 2}, {"Z", 2, 4}, {"X", 4, 6}, {"Z", 6, 7}, {"X", 7, 9},
+                                                {"Y", 9, 11}}));
+}
