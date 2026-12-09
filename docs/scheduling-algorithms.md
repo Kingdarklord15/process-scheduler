@@ -13,6 +13,8 @@ equal keys.
 | SRTF | `ShortestJobScheduler(true)` | remaining time of the current CPU burst | strictly shorter candidate | none | FCFS |
 | Round Robin | `RoundRobinScheduler(q)` | none (circular FIFO) | at quantum expiry | `q` | arrival before re-queued process at the same instant |
 | Priority | `PriorityScheduler{...}` | effective priority (direction configurable) | optional, strictly higher | none | FCFS |
+| Multilevel Queue | `MultilevelQueueScheduler` | fixed queue by category, then the queue's own policy | between queues (configurable) + child's rule | child's | child's |
+| MLFQ | `MlfqScheduler{...}` | current level, FIFO within level | higher level preempts lower | remaining allotment at the level | FIFO |
 
 ## Notes per policy
 
@@ -46,8 +48,27 @@ The engine measures, for every process, the longest single stay in READY
 over the threshold are flagged `starved` and counted in the summary (test
 `Priority.StarvationIsFlagged`).
 
-## Algorithms planned for later phases
+**Multilevel Queue.** A composite: each queue owns a child `IScheduler`
+(any policy, e.g. RR for system, RR with a larger quantum for interactive,
+FCFS for batch). A process is routed by its `category` once and stays in
+that queue. Queue 0 has the highest priority. With `preemptBetweenQueues`, a
+process arriving in a higher queue preempts a running lower-queue process.
+Within a queue, the child policy's own preemption rule applies. Timers (e.g.
+a child's aging) are forwarded only to the child whose timer is due.
 
-Multilevel Queue and MLFQ (Phase 6) plug into the same interface: MLQ
-composes one child `IScheduler` per queue, and MLFQ uses `nextTimer` /
-`onTimer` for aging and periodic priority boosts.
+**MLFQ.** Follows the OSTEP rules:
+1. A higher level runs first; within a level, round robin.
+2. New processes start at level 0.
+3. A process that uses up its *allotment* at a level (the level's quantum,
+   counted across I/O bursts) drops one level. Blocking just before the
+   quantum ends therefore cannot game the scheduler (test
+   `Mlfq.AllotmentIsCountedAcrossIoBursts`).
+4. Every `boostInterval` ticks every process returns to level 0, keeping
+   its relative order.
+5. Aging: a ready process waiting `agingThreshold` ticks below level 0 moves
+   up one level. Aging deadlines are kept in an ordered set, so the next
+   timer is found in O(log n).
+
+A higher-level process preempts a lower-level one. The bottom level is FCFS
+(`lastLevelFcfs`) or RR with the last quantum. A lone process whose slice
+expires is demoted but keeps running: one continuous Gantt slice.

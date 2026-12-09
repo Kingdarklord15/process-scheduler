@@ -20,7 +20,8 @@ See [`docs/architecture.md`](docs/architecture.md) for the full design.
 | 3 | Discrete-event simulation engine with fixed same-instant ordering | ✅ done |
 | 4 | I/O bursts, WAITING state, I/O completion events | ✅ done |
 | 5 | Dispatcher, context-switch cost, simulated register save/restore | ✅ done |
-| 6–12 | MLQ/MLFQ, multi-core extensions, deadlocks, metrics, CLI | in progress |
+| 6 | Multilevel Queue (per-queue policies) and MLFQ (allotments, aging, boost) | ✅ done |
+| 7–12 | Multi-core extensions, deadlocks, priority inversion, benchmarks, CLI | in progress |
 
 See also [`docs/scheduling-algorithms.md`](docs/scheduling-algorithms.md) and
 [`docs/simulation-model.md`](docs/simulation-model.md).

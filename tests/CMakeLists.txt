@@ -12,6 +12,7 @@ gtest_discover_tests(process_tests DISCOVERY_TIMEOUT 30)
 
 add_executable(scheduler_tests
   scheduler/test_algorithms.cpp
+  scheduler/test_multilevel.cpp
   events/test_engine.cpp
 )
 target_include_directories(scheduler_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

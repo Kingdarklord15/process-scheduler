@@ -8,6 +8,8 @@
 #include "events/simulation_engine.hpp"
 #include "metrics/report.hpp"
 #include "scheduler/fcfs.hpp"
+#include "scheduler/mlfq.hpp"
+#include "scheduler/multilevel_queue.hpp"
 #include "scheduler/priority.hpp"
 #include "scheduler/round_robin.hpp"
 #include "scheduler/shortest_job.hpp"
@@ -15,17 +17,18 @@
 using namespace sched;
 
 namespace {
-ProcessSpec p(std::string name, SimTime arrival, std::vector<SimTime> bursts, Priority prio) {
+ProcessSpec p(std::string name, SimTime arrival, std::vector<SimTime> bursts, Priority prio,
+              std::string category = "default") {
     return ProcessSpec{std::move(name), arrival, prio, BurstSequence::alternating(bursts), 0, std::nullopt,
-                       "default"};
+                       std::move(category)};
 }
 }  // namespace
 
 int main(int argc, char** argv) {
     const SimTime cost = argc > 1 ? std::stoll(argv[1]) : 1;
     const std::vector<ProcessSpec> workload{
-        p("P1", 0, {5, 4, 3}, 3), p("P2", 0, {7, 2, 4}, 1), p("P3", 2, {2}, 4),
-        p("P4", 3, {6, 3, 2}, 2), p("P5", 6, {1, 1, 1}, 5),
+        p("P1", 0, {5, 4, 3}, 3), p("P2", 0, {7, 2, 4}, 1), p("P3", 2, {2}, 4, "high"),
+        p("P4", 3, {6, 3, 2}, 2), p("P5", 6, {1, 1, 1}, 5, "high"),
     };
     EngineConfig cfg;
     cfg.contextSwitchCost = cost;
@@ -39,6 +42,12 @@ int main(int argc, char** argv) {
     PriorityScheduler::Config pre;
     pre.preemptive = true;
     policies.push_back(std::make_unique<PriorityScheduler>(pre));
+    policies.push_back(std::make_unique<MlfqScheduler>(MlfqScheduler::Config{{2, 4}, true, 20, 10}));
+    std::vector<MultilevelQueueScheduler::Queue> queues;
+    queues.push_back({"high", {"high"}, std::make_unique<RoundRobinScheduler>(2)});
+    queues.push_back({"low", {"default"}, std::make_unique<FcfsScheduler>()});
+    policies.push_back(std::make_unique<MultilevelQueueScheduler>(std::move(queues),
+                                                                  MultilevelQueueScheduler::Config{}));
 
     std::vector<SimulationResult> runs;
     for (auto& pol : policies) {

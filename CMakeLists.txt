@@ -59,6 +59,8 @@ add_library(scheduler_core
   src/scheduler/shortest_job.cpp
   src/scheduler/round_robin.cpp
   src/scheduler/priority.cpp
+  src/scheduler/multilevel_queue.cpp
+  src/scheduler/mlfq.cpp
   src/cpu/dispatcher.cpp
   src/events/simulation_engine.cpp
   src/metrics/metrics.cpp

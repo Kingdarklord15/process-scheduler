@@ -154,13 +154,13 @@ std::string renderLog(const SimulationResult& r, std::size_t maxLines) {
 
 std::string renderComparison(const std::vector<SimulationResult>& runs) {
     std::ostringstream os;
-    os << std::left << std::setw(34) << "Algorithm" << std::setw(9) << "AvgWait" << std::setw(9)
+    os << std::left << std::setw(42) << "Algorithm" << std::setw(9) << "AvgWait" << std::setw(9)
        << "AvgTAT" << std::setw(9) << "AvgResp" << std::setw(8) << "CPU%" << std::setw(10)
        << "Thruput" << std::setw(6) << "CS" << std::setw(6) << "Pre" << std::setw(8) << "MaxWait"
        << "Fair\n";
     for (const auto& r : runs) {
         const Summary& s = r.summary;
-        os << std::left << std::setw(34) << r.algorithm << std::setw(9) << fixed(s.avgWaiting)
+        os << std::left << std::setw(42) << r.algorithm << std::setw(9) << fixed(s.avgWaiting)
            << std::setw(9) << fixed(s.avgTurnaround) << std::setw(9) << fixed(s.avgResponse)
            << std::setw(8) << fixed(s.cpuUtilization, 1) << std::setw(10) << fixed(s.throughput, 4)
            << std::setw(6) << s.contextSwitches << std::setw(6) << s.preemptions << std::setw(8)
