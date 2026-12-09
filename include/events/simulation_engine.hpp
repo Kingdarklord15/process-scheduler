@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <deque>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <set>
@@ -49,6 +50,19 @@ struct EngineConfig {
     PriorityDirection priorityDirection = PriorityDirection::LowerIsHigher;
 };
 
+/// State of the machine at the end of one simulated instant (for tracing).
+struct InstantSnapshot {
+    struct Core {
+        CoreId id;
+        const char* mode;          ///< "idle", "switching", "running"
+        std::optional<Pid> pid;
+    };
+    SimTime time = 0;
+    std::vector<Core> cores;
+    std::vector<Pid> readyQueue;   ///< in the order the policy would run them
+    std::vector<std::pair<Pid, ProcessState>> states;
+};
+
 /// Deterministic, single-threaded discrete-event simulator.
 ///
 /// At each instant `t` the engine:
@@ -81,6 +95,9 @@ public:
     [[nodiscard]] const ProcessManager& processes() const noexcept { return pm_; }
     [[nodiscard]] const IScheduler& policy() const noexcept { return *policy_; }
     [[nodiscard]] const ResourceManager& resources() const noexcept { return rm_; }
+
+    /// Called at the end of every simulated instant (tracing / step views).
+    void setObserver(std::function<void(const InstantSnapshot&)> observer) { observer_ = std::move(observer); }
 
 private:
     void syncRunning(SimTime t);
@@ -144,6 +161,7 @@ private:
     std::vector<GanttSlice> gantt_;
     std::vector<LogEntry> log_;
     bool ran_ = false;
+    std::function<void(const InstantSnapshot&)> observer_;
 };
 
 /// Convenience: run `specs` under `policy` with `config`.

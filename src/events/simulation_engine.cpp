@@ -615,6 +615,19 @@ SimulationResult SimulationEngine::run() {
         dispatchAndPreempt(t);
         if (stopped_) break;
 
+        if (observer_) {
+            InstantSnapshot snap;
+            snap.time = t;
+            for (const CpuCore& core : cores_) {
+                snap.cores.push_back({core.id,
+                                      core.mode == Mode::Idle ? "idle" : core.mode == Mode::Switching ? "switching" : "running",
+                                      core.current});
+            }
+            snap.readyQueue = policy_->readyOrder();
+            for (const auto& p : pm_.snapshotAll()) snap.states.emplace_back(p.pid(), p.state());
+            observer_(snap);
+        }
+
         if (const auto nt = policy_->nextTimer(t); nt && !timers_.contains(*nt)) {
             if (*nt <= t) throw InvalidOperation(policy_->name() + " requested a timer in the past");
             timers_.insert(*nt);

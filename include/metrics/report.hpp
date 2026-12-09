@@ -23,4 +23,8 @@ namespace sched {
 [[nodiscard]] std::string ganttCsv(const SimulationResult& r);
 [[nodiscard]] std::string comparisonCsv(const std::vector<SimulationResult>& runs);
 
+/// Whole result as JSON (summary, processes, cores, gantt, deadlocks) for
+/// external tools such as a web dashboard.
+[[nodiscard]] std::string resultJson(const SimulationResult& r);
+
 }  // namespace sched

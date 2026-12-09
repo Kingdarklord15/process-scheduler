@@ -76,6 +76,13 @@ add_library(scheduler_core
 target_include_directories(scheduler_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(scheduler_core PUBLIC sched_options Threads::Threads)
 
+# ---- Command-line tool ------------------------------------------------------
+add_library(scheduler_cli STATIC src/cli/session.cpp src/cli/commands.cpp)
+target_include_directories(scheduler_cli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+target_link_libraries(scheduler_cli PUBLIC scheduler_core)
+add_executable(scheduler src/cli/main.cpp)
+target_link_libraries(scheduler PRIVATE scheduler_cli)
+
 # ---- Examples ---------------------------------------------------------------
 if(SCHED_BUILD_EXAMPLES)
   add_executable(phase1_demo examples/phase1_demo.cpp)

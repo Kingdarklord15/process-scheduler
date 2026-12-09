@@ -1,6 +1,7 @@
 #include "metrics/report.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <iomanip>
 #include <map>
 #include <sstream>
@@ -212,6 +213,78 @@ std::string comparisonCsv(const std::vector<SimulationResult>& runs) {
            << s.migrations << ',' << s.maxWaiting << ',' << s.starved << ',' << fixed(s.fairness, 4)
            << '\n';
     }
+    return os.str();
+}
+
+namespace {
+std::string jstr(const std::string& s) {
+    std::string o = "\"";
+    for (char c : s) {
+        switch (c) {
+            case '"': o += "\\\""; break;
+            case '\\': o += "\\\\"; break;
+            case '\n': o += "\\n"; break;
+            default:
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof buf, "\\u%04x", c);
+                    o += buf;
+                } else {
+                    o += c;
+                }
+        }
+    }
+    return o + "\"";
+}
+}  // namespace
+
+std::string resultJson(const SimulationResult& r) {
+    const Summary& s = r.summary;
+    std::ostringstream os;
+    os << std::setprecision(10);
+    os << "{\"algorithm\":" << jstr(r.algorithm) << ",\"cores\":" << r.cores
+       << ",\"contextSwitchCost\":" << r.contextSwitchCost << ",\"stoppedOnDeadlock\":"
+       << (r.stoppedOnDeadlock ? "true" : "false") << ",\"summary\":{\"processes\":" << s.processes
+       << ",\"completed\":" << s.completed << ",\"killed\":" << s.killed << ",\"makespan\":" << s.makespan
+       << ",\"avgWaiting\":" << s.avgWaiting << ",\"avgTurnaround\":" << s.avgTurnaround
+       << ",\"avgResponse\":" << s.avgResponse << ",\"cpuUtilization\":" << s.cpuUtilization
+       << ",\"switchOverheadPct\":" << s.switchOverheadPct << ",\"throughput\":" << s.throughput
+       << ",\"contextSwitches\":" << s.contextSwitches << ",\"preemptions\":" << s.preemptions
+       << ",\"migrations\":" << s.migrations << ",\"maxWaiting\":" << s.maxWaiting
+       << ",\"starved\":" << s.starved << ",\"fairness\":" << s.fairness << "},\"processes\":[";
+    for (std::size_t i = 0; i < r.processes.size(); ++i) {
+        const auto& p = r.processes[i];
+        os << (i ? "," : "") << "{\"pid\":" << p.pid << ",\"name\":" << jstr(p.name) << ",\"category\":"
+           << jstr(p.category) << ",\"arrival\":" << p.arrival << ",\"priority\":" << p.priority
+           << ",\"cpu\":" << p.totalCpu << ",\"io\":" << p.totalIo << ",\"completion\":" << p.completion
+           << ",\"turnaround\":" << p.turnaround << ",\"waiting\":" << p.waiting << ",\"response\":"
+           << p.response << ",\"contextSwitches\":" << p.contextSwitches << ",\"preemptions\":"
+           << p.preemptions << ",\"finished\":" << (p.finished ? "true" : "false") << ",\"killed\":"
+           << (p.killed ? "true" : "false") << ",\"starved\":" << (p.starved ? "true" : "false") << "}";
+    }
+    os << "],\"coreStats\":[";
+    for (std::size_t i = 0; i < r.coreStats.size(); ++i) {
+        const auto& c = r.coreStats[i];
+        os << (i ? "," : "") << "{\"core\":" << c.core << ",\"busy\":" << c.busy << ",\"switching\":"
+           << c.switching << ",\"idle\":" << c.idle << ",\"utilization\":" << c.utilization << "}";
+    }
+    os << "],\"gantt\":[";
+    for (std::size_t i = 0; i < r.gantt.size(); ++i) {
+        const auto& g = r.gantt[i];
+        os << (i ? "," : "") << "{\"core\":" << g.core << ",\"kind\":\""
+           << (g.kind == GanttSlice::Kind::Run ? "run" : "switch") << "\",\"pid\":" << g.pid
+           << ",\"start\":" << g.start << ",\"end\":" << g.end << "}";
+    }
+    os << "],\"deadlocks\":[";
+    for (std::size_t i = 0; i < r.deadlocks.size(); ++i) {
+        const auto& d = r.deadlocks[i];
+        os << (i ? "," : "") << "{\"time\":" << d.time << ",\"action\":" << jstr(d.action) << ",\"processes\":[";
+        for (std::size_t k = 0; k < d.processes.size(); ++k) os << (k ? "," : "") << d.processes[k];
+        os << "],\"victims\":[";
+        for (std::size_t k = 0; k < d.victims.size(); ++k) os << (k ? "," : "") << d.victims[k];
+        os << "]}";
+    }
+    os << "]}\n";
     return os.str();
 }
 

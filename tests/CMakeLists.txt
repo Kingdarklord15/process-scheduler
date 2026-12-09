@@ -23,3 +23,7 @@ add_executable(scheduler_tests
 target_include_directories(scheduler_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(scheduler_tests PRIVATE scheduler_core GTest::gtest_main)
 gtest_discover_tests(scheduler_tests DISCOVERY_TIMEOUT 30)
+
+add_executable(cli_tests cli/test_cli.cpp)
+target_link_libraries(cli_tests PRIVATE scheduler_cli GTest::gtest_main)
+gtest_discover_tests(cli_tests DISCOVERY_TIMEOUT 30)
